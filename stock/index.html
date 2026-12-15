@@ -692,6 +692,23 @@ function dailyPayload() {
     상장후수익률: pctTxt((cur.close / S.base - 1) * 100),
     최근7일: C.days.slice(-7).map(d => `${md(d.date)}(${WD[pd(d.date).getDay()]}) ${d.off ? '휴장' : pctTxt(d.pct)}${d.closed ? '' : '(장중)'}`),
     고정메모: (S.memos || []).filter(m => m.pinned).slice(-3).map(m => m.text.slice(0, 200)),
+    플래너: PL.got.plannerData ? { 오늘: plannerDaySummary(t), 어제: plannerDaySummary(addD(t, -1)) } : null,
+  };
+}
+// 🧾 하루 플래너 하루 요약 (밤 예약 작업이 노션에 한 줄로 쌓음): PLAN 총 / DO 총 · 독서 · 카테고리별 DO
+const isReadingR = r => !!r && (r.reading === false ? false : r.reading === true || !!r.bookId || /독서|읽|책|원서|자기계발서|시집|완독|필사/.test(r.text || ''));
+function plannerDaySummary(d) {
+  const day = PL.pdata[d]; if (!day) return null;
+  const pl = catMinutes(d, d, 'plan'), dn = catMinutes(d, d, 'do'), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  let read = 0;
+  Object.values(day.doSlots || {}).forEach(arr => (Array.isArray(arr) ? arr : []).forEach(c => {
+    if (c.t === 'r' && isReadingR(PL.routines.find(x => x.id === c.id))) read += Math.round(+c.durationMin || 40);
+  }));
+  if (!sum(pl) && !sum(dn)) return null;
+  return {
+    날짜: d,
+    줄: `PLAN 총 ${hmin(sum(pl))} / DO 총 ${hmin(sum(dn))} · 📚 독서 ${hmin(read)}`,
+    카테고리: Object.entries(dn).sort((a, b) => b[1] - a[1]).map(([k, m]) => `${catName(k)} ${hmin(m)}${pl[k] ? ` (계획 ${hmin(pl[k])})` : ''}`).join(' · '),
   };
 }
 
@@ -741,7 +758,7 @@ async function plannerInit() {
         if (key === 'books') PL.books = Array.isArray(v) ? v : [];
         if (key === 'hallOfFame') PL.hall = Array.isArray(v) ? v : [];
         if (key === 'ceoDaily') PL.ceo = v && typeof v === 'object' ? v : {};
-        if (key === 'plannerData') PL.pdata = v && typeof v === 'object' ? v : {};
+        if (key === 'plannerData') { PL.pdata = v && typeof v === 'object' ? v : {}; syncDaily(); }
         PL.got[key] = true;
         if (PL.got.routines) { PL.status = 'ok'; PL.at = new Date(); applyPlanner(); }
         rerenderPlanner();
