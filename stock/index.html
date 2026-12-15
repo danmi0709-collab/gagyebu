@@ -744,7 +744,27 @@ function applyPlanner() {
       }
     }
   }
+  if (autoBookDisc()) changed = true;
   if (changed) { save(); if (!$('#sheet').classList.contains('open')) render(); }
+}
+// 📚 비서앱 명예의 전당(hallOfFame)에 새 완독이 생기면 완독 공시(+1%)를 자동으로. 오늘 날짜로만 낸다(지난 주가는 안 바꿈)
+function autoBookDisc() {
+  if (!PL.got.hallOfFame) return false;
+  const t = today(), pct = (DISC_PRESETS.find(x => x.book) || { pct: 1 }).pct;
+  let ch = false;
+  if (!S.bookAutoSince) { S.bookAutoSince = t; ch = true; }      // 이 기능을 켠 날 이후 완독만
+  S.bookDiscKeys = S.bookDiscKeys || [];
+  PL.hall.forEach(b => {
+    if (!b || !b.completedAt || b.completedAt < S.bookAutoSince || b.completedAt > t) return;
+    const key = String(b.id || b.title) + '@' + b.completedAt;
+    if (S.bookDiscKeys.includes(key)) return;
+    S.bookDiscKeys.push(key); ch = true;
+    const title = `📚 완독: ${b.title || '책'}`;
+    if (S.disclosures.some(d => d.date >= b.completedAt && d.title === title)) return;   // 손으로 이미 낸 공시
+    S.disclosures.push({ id: uid(), date: t, title: title + (b.completedAt < t ? ` (${md(b.completedAt)} 완독)` : ''), pct, auto: true });
+    toast(`📢 ${title} +${pct}% 자동 공시`);
+  });
+  return ch;
 }
 // 주식앱에서 체크 → 비서앱 루틴 완료 기록(doneDates)에 바로 써 넣는다. 다른 기기와 겹치지 않게 transaction으로 읽고-고치고-쓴다
 function plToggleDone(rid, d) {
