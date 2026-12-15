@@ -7,3 +7,4 @@
 - 노션 주간 리포트·미래의 한나 코멘트는 루틴(trig_01W2WwrKmWfCwJQr4ABBdSS3)이 담당한다. 리포트 형식(`weekReport`)을 바꾸면 루틴 지시문과 맞는지 확인한다.
 - 하루 요약(아침 비서 브리핑용)은 두 군데에 남는다: 중계 스크립트의 `DAILY_SNAPSHOT` 속성(doGet으로 읽음)과 저장소 `snapshot` 가지의 `stock/daily.json`. 브리핑은 깃허브 파일을 먼저 읽고, 없거나 낡았으면 doGet 주소를 쓴다. doGet 주소를 외부 읽기 도구로 읽다가 실패하는 일이 있어서 파일 쪽을 주 경로로 둔 것이다(2026-11-05).
 - `stock/daily.json`은 `main`에 두지 않는다. `snapshot` 가지에만 두어서 앱 배포(GitHub Pages)가 하루에 몇 번씩 다시 돌지 않게 한다.
+- 하루 요약의 `플래너` 칸(오늘·어제 PLAN/DO/독서/카테고리)은 밤 예약 작업 "하루 플래너 요약 노션 기록"(trig_01AQjJz9Uin8UxGyfBdgdJtU, 매일 23:47)이 `stock/daily.json`(snapshot 가지)을 raw.githubusercontent로 읽어 노션 "하루 플래너 기록" 페이지에 한 줄씩 쌓는다. 형식을 바꾸면 그 지시문도 맞춘다.
