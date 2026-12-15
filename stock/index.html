@@ -442,6 +442,7 @@ function render() {
     if (el) { el.classList.remove('flash-up', 'flash-down'); void el.offsetWidth; el.classList.add(p > lastPrice ? 'flash-up' : 'flash-down'); }
   }
   lastPrice = p;
+  plWriteTicker(C);
 }
 
 function viewHome(C) {
@@ -523,7 +524,7 @@ function viewToday(C) {
       <div class="muted small" style="margin-top:6px">0점 ${pctTxt(-st.down)} · ${evenPts().toFixed(1)}점 보합 · ${target}점 +${st.up}% · 그 이상 최대 +${st.cap}% (상한가)</div>
     </div>
   </div>
-  ${isBissaDay(EDIT_DAY) ? `<div class="banner gold">📱 체크는 비서앱·하루 플래너에서 해 줘. 여기는 자동으로 반영돼${PL.status === 'ok' && PL.at ? ` (${pad(PL.at.getHours())}:${pad(PL.at.getMinutes())} 갱신)` : PL.status === 'login' ? ' · 설정에서 로그인 필요' : ' · 연결 중…'}</div>` : ''}
+  ${isBissaDay(EDIT_DAY) ? `<div class="banner gold">📱 비서앱과 연결됨 · 여기서 체크해도 비서앱·플래너에 같이 들어가${PL.status === 'ok' && PL.at ? ` (${pad(PL.at.getHours())}:${pad(PL.at.getMinutes())} 갱신)` : PL.status === 'login' ? ' · 설정에서 로그인 필요' : ' · 연결 중…'}</div>` : ''}
   ${EDIT_DAY !== eds[0] && !isBissaDay(EDIT_DAY) ? `<div class="banner gold">📝 정정공시 모드 — 깜빡한 기록은 2일 전까지 고칠 수 있어.</div>` : ''}
   ${secs}
   <button class="offbtn ${rec.off ? 'on' : ''}" data-act="off">${rec.off ? '🏖️ 휴장 해제하기' : '🏖️ 이날을 휴장으로 (아픔·여행)'} <span class="small">· 이번 달 ${offCount}/${st.offLimit}일</span></button>
@@ -719,10 +720,45 @@ function applyPlanner() {
   }
   if (changed) { save(); if (!$('#sheet').classList.contains('open')) render(); }
 }
+// 주식앱에서 체크 → 비서앱 루틴 완료 기록(doneDates)에 바로 써 넣는다. 다른 기기와 겹치지 않게 transaction으로 읽고-고치고-쓴다
+function plToggleDone(rid, d) {
+  if (PL.status !== 'ok' || !PL.ref) { toast('📱 비서앱 연결이 끊겼어 · 설정에서 확인해 줘'); return; }
+  const tm = d === today() ? `${pad(now().getHours())}:${pad(now().getMinutes())}` : null;
+  const flip = list => list.map(r => {
+    if (String(r.id) !== String(rid)) return r;
+    const dd = Array.isArray(r.doneDates) ? [...r.doneDates] : [], dt = { ...(r.doneTimes || {}) };
+    if (dd.includes(d)) { delete dt[d]; return { ...r, doneDates: dd.filter(x => x !== d), doneTimes: dt }; }
+    if (tm) dt[d] = tm;
+    return { ...r, doneDates: [...dd, d], doneTimes: dt };
+  });
+  const wasDone = (plRoutine(rid) && (plRoutine(rid).doneDates || []).includes(d));
+  PL.routines = flip(PL.routines); applyPlanner(); render();   // 화면은 바로 바꾸고
+  if (!wasDone && navigator.vibrate) navigator.vibrate(15);
+  PL.ref.child('routines').transaction(cur => {
+    let list = null; try { list = cur && typeof cur.v === 'string' ? JSON.parse(cur.v) : null; } catch (e) {}
+    if (!Array.isArray(list)) return;                       // 서버 값을 모르면 쓰지 않는다
+    return { v: JSON.stringify(flip(list)), t: firebase.database.ServerValue.TIMESTAMP, src: 'stock-app' };
+  }).catch(e => toast('❌ 비서앱에 저장 못 했어: ' + (e && e.code || e)));
+}
+// 하루 플래너 상단 시세 한 줄용: 계산에 필요한 값만 users/uid/data/stockTicker 에 둔다 (비서앱·플래너는 모르는 키라 무시함)
+let TICKER_LAST = '';
+function plWriteTicker(C) {
+  if (!isBissaDay(today()) || PL.status !== 'ok' || !PL.ref) return;
+  const L = C.last, st = S.settings, rec = S.days[L.date] || {};
+  const items = {}, core = [];
+  allItems().filter(i => i.sec.id.startsWith('bissa_') && activeOn(i.sec, i, L.date)).forEach(i => { items[i.id.slice(1)] = i.pts; });
+  (rec.coreIds || coreIdsOn(L.date)).forEach(id => { if (id.startsWith('r')) core.push(id.slice(1)); });
+  const snap = { date: L.date, prevClose: Math.round(L.open * 100) / 100, target: L.target, up: st.up, down: st.down, cap: st.cap,
+    off: !!L.off, coreRequired: !!L.coreRequired, core, items, bonus: L.ev.reduce((a, e) => a * (1 + e.pct / 100), 1) };
+  const js = JSON.stringify(snap);
+  if (js === TICKER_LAST) return;
+  TICKER_LAST = js;
+  PL.ref.child('stockTicker').set({ v: js, t: firebase.database.ServerValue.TIMESTAMP, src: 'stock-app' }).catch(() => { TICKER_LAST = ''; });
+}
 function rerenderPlanner() { if ($('#sheet').classList.contains('open') && document.getElementById('plannerCard')) openSettings(true); else if (TAB === 'today') render(); }
 function plannerCard() {
   const P = S.planner || {}, st = PL.status;
-  let body = `<p class="muted small" style="margin-bottom:8px">비서앱 루틴 중 <b>📈 점수를 넣은 루틴</b>이 주식앱 항목이 되고, 사업부는 비서앱 카테고리를 그대로 써. 체크는 비서앱·하루 플래너에서만 하고, 여기는 자동으로 보여줘. 체중도 가져와. 비서앱 기록은 읽기만 해.</p>`;
+  let body = `<p class="muted small" style="margin-bottom:8px">비서앱 루틴 중 <b>📈 점수를 넣은 루틴</b>이 주식앱 항목이 되고, 사업부는 비서앱 카테고리를 그대로 써. 체크는 어디서 해도 서로 맞춰져 (주식앱 체크 → 비서앱 루틴 완료로 저장). 체중도 가져와.</p>`;
   if (!P.on) return `<div id="plannerCard">${body}<button class="btn" data-act="plOn" style="width:100%">🔗 비서앱 연결 켜기</button></div>`;
   if (st === 'login') body += `<button class="btn" data-act="plLogin" style="width:100%">구글로 로그인 (비서앱과 같은 계정)</button>`;
   if (st.startsWith('error')) body += `<div class="corewarn" style="margin-bottom:8px">❌ ${esc(st.slice(6))}</div>`;
@@ -1034,7 +1070,7 @@ document.addEventListener('click', e => {
   if (d.range !== undefined) { RANGE = +d.range; render(); return; }
   if (d.day) { EDIT_DAY = d.day; render(); return; }
   if (d.item) {
-    if (isBissaDay(EDIT_DAY)) { toast('📱 체크는 비서앱·하루 플래너에서 해 줘'); return; }
+    if (isBissaDay(EDIT_DAY) && d.item.startsWith('r')) { plToggleDone(d.item.slice(1), EDIT_DAY); return; }
     const rec = S.days[EDIT_DAY] = S.days[EDIT_DAY] || { done: {} };
     rec.done = rec.done || {};
     const it = allItems().find(i => i.id === d.item);
@@ -1180,7 +1216,7 @@ document.addEventListener('click', e => {
     case 'plOff': if (confirm('비서앱 연결을 끌까? 끄면 다시 주식앱에서 직접 체크하게 돼.')) { S.planner.on = false; save(); plOffListeners(); PL.status = 'off'; openSettings(true); } break;
     case 'plSwitch': {
       const t = today(), total = scoredRoutines().reduce((a, r) => a + +r.pts, 0), tg = Math.max(1, Math.round(total * 0.7));
-      if (!confirm(`오늘(${md(t)})부터 비서앱 루틴으로 바꿀까?\n· 지금 주식앱 항목은 오늘부터 빠져 (지난 기록·주가는 그대로)\n· 체크는 비서앱·하루 플래너에서만\n· 하루 목표: ${S.settings.target}점 → ${tg}점 (합계 ${total}점의 70%)`)) break;
+      if (!confirm(`오늘(${md(t)})부터 비서앱 루틴으로 바꿀까?\n· 지금 주식앱 항목은 오늘부터 빠져 (지난 기록·주가는 그대로)\n· 체크는 주식앱·비서앱·플래너 어디서 해도 같이 반영\n· 하루 목표: ${S.settings.target}점 → ${tg}점 (합계 ${total}점의 70%)`)) break;
       S.sectors.forEach(sc => { if (!sc.id.startsWith('bissa_') && !gone(sc)) { sc.ended = t; sc.endedOn = addD(t, -1); } });
       S.settings.target = tg; S.planner.since = t;
       if (S.days[t]) { delete S.days[t].target; delete S.days[t].manual; delete S.days[t].auto; }
