@@ -504,7 +504,7 @@ function viewToday(C) {
     if (!its.length) return '';
     return `<div class="card"><h3>${esc(s.emoji)} ${esc(s.name)} 사업부</h3>
     ${its.map(i => `<button class="item ${done[i.id] ? 'done' : ''}" data-item="${i.id}" ${rec.off ? 'disabled style="opacity:.4"' : ''}>
-      <span class="check">✓</span><span class="t">${i.core ? '⭐ ' : ''}${esc(i.name)}${(rec.auto || {})[i.id] && done[i.id] ? ' <span class="muted small">🗓️ 플래너</span>' : (S.planner && S.planner.on && (S.planner.links || {})[i.id] && !done[i.id]) ? ' <span class="muted small">🔗</span>' : ''}${!activeOn(s, i, EDIT_DAY) ? ' <span class="muted small">(완료된 항목)</span>' : endOf(s, i) === addD(EDIT_DAY, 1) ? ` <span class="muted small">🏁 ${EDIT_DAY === today() ? '오늘' : '이날'} 완료</span>` : ''}</span><span class="p">+${done[i.id] || i.pts}점</span></button>`).join('')}
+      <span class="check">✓</span><span class="t">${i.core ? '⭐ ' : ''}${esc(i.name)}${!activeOn(s, i, EDIT_DAY) ? ' <span class="muted small">(완료된 항목)</span>' : endOf(s, i) === addD(EDIT_DAY, 1) ? ` <span class="muted small">🏁 ${EDIT_DAY === today() ? '오늘' : '이날'} 완료</span>` : ''}</span><span class="p">+${done[i.id] || i.pts}점</span></button>`).join('')}
   </div>`;
   }).join('');
   return `<div class="wrap">
@@ -523,7 +523,8 @@ function viewToday(C) {
       <div class="muted small" style="margin-top:6px">0점 ${pctTxt(-st.down)} · ${evenPts().toFixed(1)}점 보합 · ${target}점 +${st.up}% · 그 이상 최대 +${st.cap}% (상한가)</div>
     </div>
   </div>
-  ${EDIT_DAY !== eds[0] ? `<div class="banner gold">📝 정정공시 모드 — 깜빡한 기록은 2일 전까지 고칠 수 있어.</div>` : ''}
+  ${isBissaDay(EDIT_DAY) ? `<div class="banner gold">📱 체크는 비서앱·하루 플래너에서 해 줘. 여기는 자동으로 반영돼${PL.status === 'ok' && PL.at ? ` (${pad(PL.at.getHours())}:${pad(PL.at.getMinutes())} 갱신)` : PL.status === 'login' ? ' · 설정에서 로그인 필요' : ' · 연결 중…'}</div>` : ''}
+  ${EDIT_DAY !== eds[0] && !isBissaDay(EDIT_DAY) ? `<div class="banner gold">📝 정정공시 모드 — 깜빡한 기록은 2일 전까지 고칠 수 있어.</div>` : ''}
   ${secs}
   <button class="offbtn ${rec.off ? 'on' : ''}" data-act="off">${rec.off ? '🏖️ 휴장 해제하기' : '🏖️ 이날을 휴장으로 (아픔·여행)'} <span class="small">· 이번 달 ${offCount}/${st.offLimit}일</span></button>
   <p class="muted small" style="margin:6px 4px 16px">휴장한 날은 주가가 움직이지 않고, 배당 연속 기록도 끊기지 않아.</p>
@@ -613,10 +614,12 @@ function dailyPayload() {
   };
 }
 
-/* ---------- 하루 플래너 연결 (읽기 전용) ----------
-   플래너·비서앱은 Firebase(bissa-sync)의 users/{uid}/data/{키} = { v: JSON 문자열, t, src } 로 동기화한다.
-   주식앱은 routines(루틴, doneDates=완료한 날짜들)와 weightLog(날짜별 체중)만 '읽는다'. 절대 쓰지 않는다.
-   자동 반영은 정정 가능한 최근 3일만: 지난 주가는 건드리지 않는다. */
+/* ---------- 비서앱 루틴 연결 (읽기 전용) ----------
+   비서앱·하루 플래너는 Firebase(bissa-sync)의 users/{uid}/data/{키} = { v: JSON 문자열, t, src } 로 동기화한다.
+   주식앱은 routines·weightLog·catNames만 '읽는다'. 절대 쓰지 않는다.
+   S.planner.since(전환한 날)부터: 사업부 = 비서앱 카테고리, 항목 = 점수(pts 1~5) 넣은 루틴(쉬는 중 제외),
+   체크 = 루틴의 doneDates. 주식앱에서는 체크하지 않고 보여주기만 한다. 전환 전 기록·주가는 그대로 둔다.
+   자동 반영은 정정 가능한 최근 3일(전환일 이후)만. */
 const PLANNER_FB = {
   apiKey: "AIzaSyDMlWN3fginc5IRLcp7lrkuajlWHKhQwz8",
   authDomain: "bissa-sync.firebaseapp.com",
@@ -626,8 +629,15 @@ const PLANNER_FB = {
   messagingSenderId: "147900638424",
   appId: "1:147900638424:web:882d4c582c5e8a9c8da3ad"
 };
-const PL = { user: null, routines: [], weightLog: {}, status: 'off', at: null, ref: null };
+const BISSA_CATS = [['self', '자기개발', '🌱'], ['writer', '소설가', '✍️'], ['investor', '투자자', '💰'], ['family', '가족', '👧'], ['school', '학교', '🏫']];
+const PL = { user: null, routines: [], weightLog: {}, catNames: {}, status: 'off', at: null, ref: null, got: {} };
+const PL_KEYS = ['routines', 'weightLog', 'catNames'];
 const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+const isBissaDay = d => !!(S.planner && S.planner.on && S.planner.since && d >= S.planner.since);
+const scoredRoutines = () => PL.routines.filter(r => !r.paused && +r.pts >= 1 && +r.pts <= 5);
+const plRoutine = id => PL.routines.find(r => String(r.id) === String(id));
+const bissaCats = () => { const extra = [...new Set(PL.routines.map(r => r.category || 'self'))].filter(c => !BISSA_CATS.some(b => b[0] === c)); return BISSA_CATS.concat(extra.map(c => [c, c, '⭐'])); };
+function plOffListeners() { if (PL.ref) { PL_KEYS.forEach(k => PL.ref.child(k).off()); PL.ref = null; } }
 async function plannerInit() {
   if (!S.planner || !S.planner.on) return;
   try {
@@ -637,17 +647,19 @@ async function plannerInit() {
     }
     if (!firebase.apps.length) firebase.initializeApp(PLANNER_FB);
     firebase.auth().onAuthStateChanged(u => {
-      PL.user = u;
-      if (PL.ref) { PL.ref.child('routines').off(); PL.ref.child('weightLog').off(); PL.ref = null; }
+      PL.user = u; plOffListeners(); PL.got = {};
       if (!u) { PL.status = 'login'; rerenderPlanner(); return; }
       PL.status = 'syncing'; rerenderPlanner();
       PL.ref = firebase.database().ref('users/' + u.uid + '/data');
-      const take = (key, fn) => PL.ref.child(key).on('value', snap => {
-        const o = snap.val(); try { fn(o && typeof o.v === 'string' ? JSON.parse(o.v) : null); } catch (e) {}
-        PL.status = 'ok'; PL.at = new Date(); applyPlanner(); rerenderPlanner();
-      }, err => { PL.status = 'error:' + (err && err.code || '읽기 실패'); rerenderPlanner(); });
-      take('routines', v => { PL.routines = Array.isArray(v) ? v : []; });
-      take('weightLog', v => { PL.weightLog = v && typeof v === 'object' ? v : {}; });
+      PL_KEYS.forEach(key => PL.ref.child(key).on('value', snap => {
+        const o = snap.val(); let v = null; try { v = o && typeof o.v === 'string' ? JSON.parse(o.v) : null; } catch (e) {}
+        if (key === 'routines') PL.routines = Array.isArray(v) ? v : [];
+        if (key === 'weightLog') PL.weightLog = v && typeof v === 'object' ? v : {};
+        if (key === 'catNames') PL.catNames = v && typeof v === 'object' ? v : {};
+        PL.got[key] = true;
+        if (PL.got.routines) { PL.status = 'ok'; PL.at = new Date(); applyPlanner(); }
+        rerenderPlanner();
+      }, err => { PL.status = 'error:' + (err && err.code || '읽기 실패'); rerenderPlanner(); }));
     });
   } catch (e) { PL.status = 'error:Firebase를 불러오지 못했어 (인터넷 확인)'; rerenderPlanner(); }
 }
@@ -658,23 +670,44 @@ function plannerLogin() {
     else alert('❌ 로그인 실패: ' + (e.code === 'auth/unauthorized-domain' ? 'Firebase 허용 도메인에 danmi0709-collab.github.io 가 아직 없어' : (e.message || e.code)));
   });
 }
-const plRoutine = id => PL.routines.find(r => String(r.id) === String(id));
-// 플래너에서 완료한 루틴 → 연결된 주식 항목 자동 체크 / 플래너에서 체크를 풀면 자동 체크도 풀기
-// 주식앱에서 직접 누른 항목(manual)은 건드리지 않는다
+// 비서앱 카테고리 → 사업부, 점수 넣은 루틴 → 항목으로 맞춘다. 점수를 빼거나 쉬면 오늘부터 빠진다(지난 기록은 남음)
+function syncBissaItems() {
+  const t = today(); let changed = false;
+  bissaCats().forEach(([key, dn, em]) => {
+    const sid = 'bissa_' + key, name = (PL.catNames && PL.catNames[key]) || dn;
+    const rs = scoredRoutines().filter(r => (r.category || 'self') === key);
+    let sec = S.sectors.find(x => x.id === sid);
+    if (!sec) { if (!rs.length) return; sec = { id: sid, emoji: em, name, items: [] }; S.sectors.push(sec); changed = true; }
+    if (sec.ended) { delete sec.ended; delete sec.endedOn; changed = true; }
+    if (sec.name !== name) { sec.name = name; changed = true; }
+    const order = rs.map(r => 'r' + r.id);
+    rs.forEach(r => {
+      const id = 'r' + r.id, pts = +r.pts; let it = sec.items.find(i => i.id === id);
+      if (!it) { it = { id, name: r.text, pts }; sec.items.push(it); changed = true; }
+      if (it.name !== r.text) { it.name = r.text; changed = true; }
+      if (it.pts !== pts) { it.pts = pts; changed = true; }
+      if (it.ended) { delete it.ended; delete it.endedOn; changed = true; }
+    });
+    sec.items.forEach(it => { if (!order.includes(it.id) && !it.ended) { it.ended = t; it.endedOn = addD(t, -1); changed = true; } });
+    const before = sec.items.map(i => i.id).join();
+    sec.items.sort((a, b) => { const ia = order.indexOf(a.id), ib = order.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib); });
+    if (before !== sec.items.map(i => i.id).join()) changed = true;
+  });
+  return changed;
+}
+// 루틴 완료 기록(doneDates) → 그날 체크. 전환일 이후 최근 3일만, 매번 비서앱 기준으로 다시 계산
 function applyPlanner() {
-  if (!S.planner || !S.planner.on || PL.status !== 'ok') return;
-  const links = S.planner.links || {}, items = allItems(); let changed = false;
+  if (!S.planner || !S.planner.on || PL.status !== 'ok' || !S.planner.since) return;
+  let changed = syncBissaItems();
+  const items = allItems().filter(i => i.sec.id.startsWith('bissa_'));
   for (const d of editableDays()) {
-    const rec = S.days[d] || { done: {} };
-    rec.done = rec.done || {};
-    const auto = rec.auto || {}, manual = rec.manual || {}; let touched = false;
-    for (const [itemId, rid] of Object.entries(links)) {
-      const it = items.find(i => i.id === itemId); if (!it || manual[itemId] || !activeOn(it.sec, it, d)) continue;
-      const r = plRoutine(rid), doneP = !!(r && (r.doneDates || []).includes(d));
-      if (doneP && !rec.done[itemId]) { rec.done[itemId] = it.pts; auto[itemId] = 1; touched = true; }
-      else if (!doneP && auto[itemId] && rec.done[itemId]) { delete rec.done[itemId]; delete auto[itemId]; touched = true; }
+    if (d < S.planner.since) continue;
+    const done = {};
+    items.forEach(it => { if (!activeOn(it.sec, it, d)) return; const r = plRoutine(it.id.slice(1)); if (r && (r.doneDates || []).includes(d)) done[it.id] = it.pts; });
+    const rec = S.days[d] || {}, coreIds = coreIdsOn(d);
+    if (JSON.stringify(rec.done || {}) !== JSON.stringify(done) || JSON.stringify(rec.coreIds || []) !== JSON.stringify(coreIds) || !rec.target) {
+      rec.done = done; rec.coreIds = coreIds; if (!rec.target) rec.target = S.settings.target; rec.src = 'bissa'; S.days[d] = rec; changed = true;
     }
-    if (touched) { rec.auto = auto; if (!rec.target) rec.target = S.settings.target; rec.coreIds = coreIdsOn(d); S.days[d] = rec; changed = true; }
     if (S.planner.weight !== false) {
       const w = parseFloat(PL.weightLog[d]);
       if (w > 20 && w < 300) {
@@ -686,40 +719,29 @@ function applyPlanner() {
   }
   if (changed) { save(); if (!$('#sheet').classList.contains('open')) render(); }
 }
-function rerenderPlanner() { if ($('#sheet').classList.contains('open') && document.getElementById('plannerCard')) openSettings(true); }
-// 이름이 같거나(공백·괄호 무시) 한쪽이 다른 쪽을 포함하면 짝 추천
-const normName = t => String(t || '').replace(/\[[^\]]*\]|\([^)]*\)|\s/g, '').toLowerCase();
-function suggestLinks() {
-  const links = S.planner.links = S.planner.links || {}; let n = 0;
-  const rs = PL.routines.filter(r => !r.paused);
-  allItems().filter(i => !gone(i) && !gone(i.sec) && !links[i.id]).forEach(i => {
-    const a = normName(i.name); if (!a) return;
-    const r = rs.find(r => normName(r.text) === a) || rs.find(r => { const b = normName(r.text); return b && (a.includes(b) || b.includes(a)); });
-    if (r) { links[i.id] = r.id; n++; }
-  });
-  return n;
-}
-const PL_CAT = { self: '자기개발', writer: '소설가', investor: '투자자', family: '가족', school: '학교' };
+function rerenderPlanner() { if ($('#sheet').classList.contains('open') && document.getElementById('plannerCard')) openSettings(true); else if (TAB === 'today') render(); }
 function plannerCard() {
   const P = S.planner || {}, st = PL.status;
-  const stTxt = !P.on ? '꺼짐' : st === 'ok' ? '연결됨' : st === 'login' ? '로그인 필요' : st.startsWith('error') ? '오류' : '연결 중…';
-  let body = `<p class="muted small" style="margin-bottom:8px">하루 플래너에서 루틴을 완료하면 짝지은 항목이 여기서 자동 체크되고, 플래너에 적은 체중이 체중 실적으로 들어와. 플래너 기록은 읽기만 하고 절대 바꾸지 않아. 자동 반영은 오늘·어제·그제만.</p>`;
-  if (!P.on) return body + `<button class="btn" data-act="plOn" style="width:100%">🔗 플래너 연결 켜기</button>`;
-  if (st === 'login') body += `<button class="btn" data-act="plLogin" style="width:100%">구글로 로그인 (플래너와 같은 계정)</button>`;
+  let body = `<p class="muted small" style="margin-bottom:8px">비서앱 루틴 중 <b>📈 점수를 넣은 루틴</b>이 주식앱 항목이 되고, 사업부는 비서앱 카테고리를 그대로 써. 체크는 비서앱·하루 플래너에서만 하고, 여기는 자동으로 보여줘. 체중도 가져와. 비서앱 기록은 읽기만 해.</p>`;
+  if (!P.on) return `<div id="plannerCard">${body}<button class="btn" data-act="plOn" style="width:100%">🔗 비서앱 연결 켜기</button></div>`;
+  if (st === 'login') body += `<button class="btn" data-act="plLogin" style="width:100%">구글로 로그인 (비서앱과 같은 계정)</button>`;
   if (st.startsWith('error')) body += `<div class="corewarn" style="margin-bottom:8px">❌ ${esc(st.slice(6))}</div>`;
   if (st === 'ok') {
-    const rs = PL.routines.filter(r => !r.paused), links = P.links || {};
-    const opts = sel => `<option value="">— 연결 안 함 —</option>` + Object.keys(PL_CAT).concat([...new Set(rs.map(r => r.category || 'self'))].filter(c => !PL_CAT[c])).map(c => {
-      const g = rs.filter(r => (r.category || 'self') === c); return g.length ? `<optgroup label="${esc(PL_CAT[c] || c)}">${g.map(r => `<option value="${esc(r.id)}" ${String(sel) === String(r.id) ? 'selected' : ''}>${esc(r.text)}</option>`).join('')}</optgroup>` : '';
-    }).join('');
-    const nLinked = Object.values(links).filter(Boolean).length;
-    body += `<div class="small" style="margin-bottom:6px">✅ ${esc(PL.user && PL.user.email || '')} · 루틴 ${rs.length}개 · 연결 ${nLinked}개${PL.at ? ` · ${pad(PL.at.getHours())}:${pad(PL.at.getMinutes())} 갱신` : ''}</div>
-      <div class="row2" style="margin-bottom:8px"><button class="btn ghost small" data-act="plSuggest" style="flex:1">✨ 이름으로 자동 짝짓기</button><button class="btn ghost small" data-act="plLogout" style="flex:1">로그아웃</button></div>
-      <label class="field"><span>체중도 가져오기</span><input type="checkbox" data-plweight ${P.weight !== false ? 'checked' : ''} style="width:auto"></label>
-      ${S.sectors.filter(sc => !gone(sc)).map(sc => `<div class="small" style="font-weight:700;margin:10px 0 2px">${esc(sc.emoji)} ${esc(sc.name)}</div>` + sc.items.filter(i => !gone(i)).map(i => `<label class="plrow"><span class="grow">${i.core ? '⭐ ' : ''}${esc(i.name)}</span><select data-pllink="${i.id}">${opts(links[i.id])}</select></label>`).join('')).join('')}
-      <button class="btn ghost small" data-act="plOff" style="width:100%;margin-top:10px">연결 끄기</button>`;
+    const rs = scoredRoutines(), total = rs.reduce((a, r) => a + +r.pts, 0);
+    body += `<div class="small" style="margin-bottom:8px">✅ ${esc(PL.user && PL.user.email || '')} · 점수 넣은 루틴 <b>${rs.length}개 · 합계 ${total}점</b>${PL.at ? ` · ${pad(PL.at.getHours())}:${pad(PL.at.getMinutes())} 갱신` : ''}</div>`;
+    if (!P.since) {
+      body += `${bissaCats().map(([k, dn, em]) => { const g = rs.filter(r => (r.category || 'self') === k); return g.length ? `<div class="small" style="font-weight:700;margin:8px 0 2px">${em} ${esc((PL.catNames || {})[k] || dn)}</div>` + g.map(r => `<div class="plrow"><span class="grow">${esc(r.text)}</span><b>${+r.pts}점</b></div>`).join('') : ''; }).join('') || '<div class="muted small">아직 점수 넣은 루틴이 없어. 비서앱 루틴 이름 아래 📈 점수를 눌러 넣어 줘.</div>'}
+        <button class="btn" data-act="plSwitch" style="width:100%;margin-top:10px" ${rs.length ? '' : 'disabled'}>📅 오늘(${md(today())})부터 비서앱 루틴으로 바꾸기</button>
+        <p class="muted small" style="margin-top:6px">바꾸면 지금 주식앱 항목은 오늘부터 빠지고(지난 기록·주가는 그대로), 하루 목표 점수는 합계의 70%(${Math.max(1, Math.round(total * 0.7))}점)로 맞춰. 목표는 위 '주가 규칙'에서 다시 바꿀 수 있어.</p>`;
+    } else {
+      body += `<div class="small" style="margin-bottom:6px">📅 ${md(P.since)}부터 비서앱 루틴 사용 중 · 하루 목표 ${S.settings.target}점 (합계의 ${total ? Math.round(S.settings.target / total * 100) : 0}%)</div>
+        <p class="muted small" style="margin-bottom:6px">항목 이름·점수는 비서앱에서 바꿔. 여기서는 ☆로 ⭐ 핵심 항목만 정할 수 있어.</p>
+        ${S.sectors.map((sc, si) => !sc.id.startsWith('bissa_') || gone(sc) ? '' : `<div class="small" style="font-weight:700;margin:8px 0 2px">${esc(sc.emoji)} ${esc(sc.name)}</div>` + sc.items.map((it, ii) => gone(it) ? '' : `<div class="plrow"><button class="star ${it.core ? 'on' : ''}" data-core="${si}:${ii}">${it.core ? '⭐' : '☆'}</button><span class="grow">${esc(it.name)}</span><b>${it.pts}점</b></div>`).join('')).join('')}`;
+    }
+    body += `<label class="field" style="margin-top:8px"><span>체중도 가져오기</span><input type="checkbox" data-plweight ${P.weight !== false ? 'checked' : ''} style="width:auto"></label>
+      <div class="row2" style="margin-top:6px"><button class="btn ghost small" data-act="plLogout" style="flex:1">로그아웃</button><button class="btn ghost small" data-act="plOff" style="flex:1">연결 끄기</button></div>`;
   } else if (st !== 'login' && !st.startsWith('error')) body += `<div class="muted small">연결 중…</div>`;
-  return body.replace(/^/, '') && `<div id="plannerCard">${body}</div>`;
+  return `<div id="plannerCard">${body}</div>`;
 }
 
 function syncDaily() {
@@ -937,7 +959,7 @@ function openSettings(keepScroll) {
   const st = S.settings;
   const f = (k, label, hint, attrs = '') => `<label class="field"><span>${label}${hint ? `<span class="hint">${hint}</span>` : ''}</span><input data-set="${k}" type="number" inputmode="decimal" value="${st[k]}" ${attrs}></label>`;
   const actSec = S.sectors.map((x, j) => gone(x) ? -1 : j).filter(j => j >= 0);
-  const secs = S.sectors.map((s, si) => gone(s) ? '' : `<div class="secedit" data-secrow="${si}">
+  const secs = S.sectors.map((s, si) => gone(s) || s.id.startsWith('bissa_') ? '' : `<div class="secedit" data-secrow="${si}">
     <div class="head"><span class="mover"><button data-movesec="${si}:-1" ${actSec.indexOf(si) === 0 ? 'disabled' : ''} aria-label="사업부 위로">▲</button><button data-movesec="${si}:1" ${actSec.indexOf(si) === actSec.length - 1 ? 'disabled' : ''} aria-label="사업부 아래로">▼</button></span><input data-sec="${si}" data-f="emoji" value="${esc(s.emoji)}"><input data-sec="${si}" data-f="name" value="${esc(s.name)}">${pendingEnd(s) ? `<button class="endbtn pending" data-undoendsec="${si}">완료됨 ↩</button>` : `<button class="endbtn" data-endsec="${si}">사업부 완료</button>`}</div>
     ${s.items.map((it, ii) => { if (gone(it)) return '';
       const act = s.items.map((x, j) => gone(x) ? -1 : j).filter(j => j >= 0), pos = act.indexOf(ii);
@@ -965,16 +987,16 @@ function openSettings(keepScroll) {
     ${f('divStreak', '배당 연속 일수', '')}
     <p class="muted small" style="margin-top:8px">규칙을 바꾸면 이미 기록한 날은 그날 기준 그대로 두고, 앞으로의 날부터 적용돼. (단, 상승·하락 %는 전체에 다시 계산돼.)</p>
   </div>
-  <div class="card"><h3>사업부 · 하루 체크 항목 <span class="sub">사업부당 3개 이하 추천</span></h3>${secs}
+  ${isBissaDay(today()) ? `<div class="card"><h3>사업부 · 하루 체크 항목 <span class="sub">비서앱에서 관리</span></h3><p class="muted small">지금은 비서앱 루틴을 쓰고 있어. 항목 추가·이름·점수는 비서앱에서 바꾸고, ⭐는 아래 '📱 비서앱 루틴 연결'에서 정해.</p>${endedSecs ? `<div class="endedlist" style="margin-top:10px"><div class="small" style="font-weight:700;margin-bottom:4px">예전 사업부 (기록 보관)</div>${endedSecs}</div>` : ''}</div>` : `<div class="card"><h3>사업부 · 하루 체크 항목 <span class="sub">사업부당 3개 이하 추천</span></h3>${secs}
     <button class="btn ghost" data-act="addsec" style="width:100%;margin-top:8px">+ 사업부 추가</button>
     <p class="muted small" style="margin-top:8px">☆를 누르면 ⭐ 핵심 항목이 돼. 규칙은 '이틀 연속 빠지지 않기': 어제 ⭐를 했으면 오늘은 선택, 어제 안 했으면 오늘은 필수야. 필수인 날 ⭐를 안 하면 최대 보합(0%)까지만 올라. 다 끝낸 항목은 '완료'를 눌러. 오늘까지는 체크 목록에 남고 내일부터 빠져서 아래 되살리기 칸으로 가. 지난 기록·주가·리포트에는 이름 그대로 남아.</p>
-    ${endedSecs ? `<div class="endedlist" style="margin-top:10px"><div class="small" style="font-weight:700;margin-bottom:4px">완료한 사업부</div>${endedSecs}</div>` : ''}</div>
+    ${endedSecs ? `<div class="endedlist" style="margin-top:10px"><div class="small" style="font-weight:700;margin-bottom:4px">완료한 사업부</div>${endedSecs}</div>` : ''}</div>`}
   <div class="card"><h3>결과 목표</h3>
     <label class="field"><span>목표 체중 (kg)</span><input data-wg="target" type="number" step="0.1" value="${esc(S.weightGoal.target)}"></label>
     <label class="field"><span>체중 방향</span><select data-wg="dir"><option value="down" ${S.weightGoal.dir === 'down' ? 'selected' : ''}>빼기</option><option value="up" ${S.weightGoal.dir === 'up' ? 'selected' : ''}>늘리기</option></select></label>
     <label class="field"><span>월 저축 목표 (원)</span><input data-top="savingGoal" type="number" inputmode="numeric" value="${S.savingGoal}" style="width:140px"></label>
   </div>
-  <div class="card"><h3>🗓️ 하루 플래너 연결 <span class="sub">${!(S.planner || {}).on ? '꺼짐' : PL.status === 'ok' ? '연결됨' : PL.status === 'login' ? '로그인 필요' : PL.status.startsWith('error') ? '오류' : '연결 중'}</span></h3>${plannerCard()}</div>
+  <div class="card"><h3>📱 비서앱 루틴 연결 <span class="sub">${!(S.planner || {}).on ? '꺼짐' : PL.status === 'ok' ? (S.planner.since ? md(S.planner.since) + '부터 사용 중' : '연결됨') : PL.status === 'login' ? '로그인 필요' : PL.status.startsWith('error') ? '오류' : '연결 중'}</span></h3>${plannerCard()}</div>
   <div class="card"><h3>노션 자동 전송 <span class="sub">${S.relayUrl ? '연결됨' : '연결 안 됨'}</span></h3>
     <p class="muted small" style="margin-bottom:8px">구글 Apps Script 웹 앱 주소 끝에 <b>?key=암호</b>를 붙여서 넣어. 연결되면 주간 리포트에 📮 버튼이 생겨.</p>
     <input data-top="relayUrl" value="${esc(S.relayUrl)}" placeholder="https://script.google.com/macros/s/…/exec?key=…" style="width:100%">
@@ -1012,11 +1034,11 @@ document.addEventListener('click', e => {
   if (d.range !== undefined) { RANGE = +d.range; render(); return; }
   if (d.day) { EDIT_DAY = d.day; render(); return; }
   if (d.item) {
+    if (isBissaDay(EDIT_DAY)) { toast('📱 체크는 비서앱·하루 플래너에서 해 줘'); return; }
     const rec = S.days[EDIT_DAY] = S.days[EDIT_DAY] || { done: {} };
     rec.done = rec.done || {};
     const it = allItems().find(i => i.id === d.item);
     if (rec.done[d.item]) delete rec.done[d.item]; else if (it) rec.done[d.item] = it.pts;
-    if (S.planner && S.planner.links && S.planner.links[d.item]) { rec.manual = rec.manual || {}; rec.manual[d.item] = 1; if (rec.auto) delete rec.auto[d.item]; }
     rec.target = st.target; rec.coreIds = coreIdsOn(EDIT_DAY);
     save(); render();
     if (rec.done[d.item] && navigator.vibrate) navigator.vibrate(15);
@@ -1154,11 +1176,18 @@ document.addEventListener('click', e => {
       copyText(txt).then(ok => ok ? toast(`📋 메모 ${S.memos.length}개를 복사했어`) : window.prompt('여기서 직접 복사해 줘', txt));
       break;
     }
-    case 'plOn': S.planner = Object.assign({ links: {}, weight: true }, S.planner, { on: true }); save(); PL.status = 'loading'; openSettings(true); plannerInit(); break;
-    case 'plOff': if (confirm('플래너 연결을 끌까? (짝지은 정보는 남겨 둬)')) { S.planner.on = false; save(); if (PL.ref) { PL.ref.child('routines').off(); PL.ref.child('weightLog').off(); PL.ref = null; } PL.status = 'off'; openSettings(true); } break;
+    case 'plOn': S.planner = Object.assign({ weight: true }, S.planner, { on: true }); delete S.planner.links; save(); PL.status = 'loading'; openSettings(true); plannerInit(); break;
+    case 'plOff': if (confirm('비서앱 연결을 끌까? 끄면 다시 주식앱에서 직접 체크하게 돼.')) { S.planner.on = false; save(); plOffListeners(); PL.status = 'off'; openSettings(true); } break;
+    case 'plSwitch': {
+      const t = today(), total = scoredRoutines().reduce((a, r) => a + +r.pts, 0), tg = Math.max(1, Math.round(total * 0.7));
+      if (!confirm(`오늘(${md(t)})부터 비서앱 루틴으로 바꿀까?\n· 지금 주식앱 항목은 오늘부터 빠져 (지난 기록·주가는 그대로)\n· 체크는 비서앱·하루 플래너에서만\n· 하루 목표: ${S.settings.target}점 → ${tg}점 (합계 ${total}점의 70%)`)) break;
+      S.sectors.forEach(sc => { if (!sc.id.startsWith('bissa_') && !gone(sc)) { sc.ended = t; sc.endedOn = addD(t, -1); } });
+      S.settings.target = tg; S.planner.since = t;
+      if (S.days[t]) { delete S.days[t].target; delete S.days[t].manual; delete S.days[t].auto; }
+      save(); applyPlanner(); openSettings(true); toast(`📅 오늘부터 비서앱 루틴 ${scoredRoutines().length}개로 바꿨어`); break;
+    }
     case 'plLogin': plannerLogin(); break;
     case 'plLogout': if (typeof firebase !== 'undefined') firebase.auth().signOut(); break;
-    case 'plSuggest': { const n = suggestLinks(); save(); applyPlanner(); openSettings(true); toast(n ? `✨ ${n}개 짝지었어. 맞는지 확인해 줘` : '이름이 비슷한 루틴을 못 찾았어. 직접 골라 줘'); break; }
     case 'relayTest': {
       const inp = document.querySelector('[data-top="relayUrl"]'); S.relayUrl = inp.value.trim(); save();
       if (!S.relayUrl) { toast('주소를 먼저 넣어 줘'); break; }
@@ -1195,7 +1224,6 @@ function addDisc(title, pct) {
 document.addEventListener('change', e => {
   const el = e.target, d = el.dataset;
   if (d.set) { const v = parseFloat(el.value); if (v > 0) { S.settings[d.set] = v; save(); } else el.value = S.settings[d.set]; return; }
-  if (d.pllink) { S.planner.links = S.planner.links || {}; if (el.value) S.planner.links[d.pllink] = el.value; else delete S.planner.links[d.pllink]; save(); applyPlanner(); return; }
   if (d.plweight !== undefined) { S.planner.weight = el.checked; save(); applyPlanner(); return; }
   if (d.top) { S[d.top] = d.top === 'savingGoal' ? (parseInt(el.value, 10) || 0) : d.top === 'relayUrl' ? el.value.trim() : el.value.trim() || S[d.top]; save(); return; }
   if (d.wg) { S.weightGoal[d.wg] = el.value; save(); return; }
