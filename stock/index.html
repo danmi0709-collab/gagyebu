@@ -374,7 +374,7 @@ function compute() {
   S.disclosures.forEach(d => (disc[d.date] = disc[d.date] || []).push({ kind: 'disc', title: d.title, pct: +d.pct }));
   const perf = perfEvents();
   const days = [], news = [], coupons = [];
-  let price = S.base, hi = S.base, lo = S.base, streak = 0, upRun = 0, downRun = 0, prevHit = true;   // prevHit: 직전 영업일에 ⭐를 했는지
+  let price = S.base, hi = S.base, lo = S.base, streak = 0, upRun = 0, downRun = 0, prevHit = true, wakeRun = 0, bedRun = 0;   // prevHit: 직전 영업일에 ⭐를 했는지
   for (let d = S.start; d <= t; d = addD(d, 1)) {
     const rec = S.days[d] || {};
     const closed = d < t, off = !!rec.off;
@@ -393,6 +393,12 @@ function compute() {
     const day = { date: d, open, close, pct, base, pts, target, ratio, off, closed, ev, coreMiss, coreHit, coreRequired, coreSet: coreIds.length > 0 };
     days.push(day);
     ev.forEach(e => news.push({ date: d, text: `${e.kind === 'disc' ? '📢 공시' : '🧾 실적'} · ${e.title}${e.pct ? ` (${sgn(e.pct)}${e.pct}%)` : ''}`, live: !closed }));
+    // ⏰ 기상·취침이 계획보다 늦은 날이 이어지면 뉴스만 (주가에는 영향 없음). 하루 플래너 DO 기록 기준
+    const late = rec.late || {};
+    wakeRun = late.wake ? wakeRun + 1 : 0; bedRun = late.bed ? bedRun + 1 : 0;
+    const LATE_NEWS = [3, 5, 7, 10, 14, 21, 30];
+    if (LATE_NEWS.includes(wakeRun)) news.push({ date: d, text: `⏰ ${wakeRun}일 연속 늦잠 (기상이 계획보다 늦음)`, live: !closed });
+    if (LATE_NEWS.includes(bedRun)) news.push({ date: d, text: `🌙 ${bedRun}일 연속 늦게 잠 (취침이 계획보다 늦음)`, live: !closed });
     if (!closed) break;
     price = close;
     if (off) { news.push({ date: d, text: '🏖️ 휴장' }); continue; }
@@ -631,8 +637,8 @@ const PLANNER_FB = {
   appId: "1:147900638424:web:882d4c582c5e8a9c8da3ad"
 };
 const BISSA_CATS = [['self', '자기개발', '🌱'], ['writer', '소설가', '✍️'], ['investor', '투자자', '💰'], ['family', '가족', '👧'], ['school', '학교', '🏫']];
-const PL = { user: null, routines: [], weightLog: {}, catNames: {}, status: 'off', at: null, ref: null, got: {} };
-const PL_KEYS = ['routines', 'weightLog', 'catNames'];
+const PL = { user: null, routines: [], weightLog: {}, catNames: {}, sleepLog: {}, status: 'off', at: null, ref: null, got: {} };
+const PL_KEYS = ['routines', 'weightLog', 'catNames', 'sleepLog'];
 const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
 const isBissaDay = d => !!(S.planner && S.planner.on && S.planner.since && d >= S.planner.since);
 const scoredRoutines = () => PL.routines.filter(r => !r.paused && +r.pts >= 1 && +r.pts <= 5);
@@ -657,6 +663,7 @@ async function plannerInit() {
         if (key === 'routines') PL.routines = Array.isArray(v) ? v : [];
         if (key === 'weightLog') PL.weightLog = v && typeof v === 'object' ? v : {};
         if (key === 'catNames') PL.catNames = v && typeof v === 'object' ? v : {};
+        if (key === 'sleepLog') PL.sleepLog = v && typeof v === 'object' ? v : {};
         PL.got[key] = true;
         if (PL.got.routines) { PL.status = 'ok'; PL.at = new Date(); applyPlanner(); }
         rerenderPlanner();
@@ -708,6 +715,10 @@ function applyPlanner() {
     const rec = S.days[d] || {}, coreIds = coreIdsOn(d);
     if (JSON.stringify(rec.done || {}) !== JSON.stringify(done) || JSON.stringify(rec.coreIds || []) !== JSON.stringify(coreIds) || !rec.target) {
       rec.done = done; rec.coreIds = coreIds; if (!rec.target) rec.target = S.settings.target; rec.src = 'bissa'; S.days[d] = rec; changed = true;
+    }
+    const sl = PL.sleepLog[d] || {}, late = { wake: !!sl.wakeLate, bed: !!sl.bedLate };
+    if (late.wake || late.bed || rec.late) {
+      if (JSON.stringify(rec.late || {}) !== JSON.stringify(late)) { rec.late = late; S.days[d] = rec; changed = true; }
     }
     if (S.planner.weight !== false) {
       const w = parseFloat(PL.weightLog[d]);
