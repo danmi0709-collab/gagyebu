@@ -219,6 +219,8 @@ textarea{font-family:inherit;font-size:16px;color:var(--text);background:var(--c
 .itemedit.moved{animation:moved .6s}
 @keyframes moved{0%{background:var(--goldbg)}100%{background:transparent}}
 .endbtn{flex-shrink:0;padding:0 10px;border-radius:10px;background:var(--card2);color:var(--text2);font-size:13px;font-weight:600;white-space:nowrap}
+.plrow{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px}
+.plrow select{flex:0 0 52%;width:52%;font-size:14px;padding:7px 6px}
 .endbtn.pending{background:var(--goldbg);color:var(--gold)}
 .endedlist{margin-top:8px;padding:6px 10px;border-radius:12px;background:var(--card2)}
 .endedlist .li{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:14px;color:var(--text2)}
@@ -302,6 +304,7 @@ function defaults() {
     rewards: ['좋아하는 카페 음료 한 잔', '읽고 싶던 책 한 권 사기', '혼자만의 2시간 (카페·산책)', '먹고 싶던 디저트 하나'],
     usedCoupons: {},
     relayUrl: '',      // 노션 자동 전송(Apps Script) 주소
+    planner: { on: false, links: {}, weight: true },   // 하루 플래너 연결: links = { 주식 항목 id: 플래너 루틴 id }
     memos: [],         // { id, text, at:'YYYY-MM-DDTHH:MM', pinned }
     sentWeeks: {},     // 'YYYY-MM-DD(월)': 보낸 날짜
   };
@@ -501,7 +504,7 @@ function viewToday(C) {
     if (!its.length) return '';
     return `<div class="card"><h3>${esc(s.emoji)} ${esc(s.name)} 사업부</h3>
     ${its.map(i => `<button class="item ${done[i.id] ? 'done' : ''}" data-item="${i.id}" ${rec.off ? 'disabled style="opacity:.4"' : ''}>
-      <span class="check">✓</span><span class="t">${i.core ? '⭐ ' : ''}${esc(i.name)}${!activeOn(s, i, EDIT_DAY) ? ' <span class="muted small">(완료된 항목)</span>' : endOf(s, i) === addD(EDIT_DAY, 1) ? ` <span class="muted small">🏁 ${EDIT_DAY === today() ? '오늘' : '이날'} 완료</span>` : ''}</span><span class="p">+${done[i.id] || i.pts}점</span></button>`).join('')}
+      <span class="check">✓</span><span class="t">${i.core ? '⭐ ' : ''}${esc(i.name)}${(rec.auto || {})[i.id] && done[i.id] ? ' <span class="muted small">🗓️ 플래너</span>' : (S.planner && S.planner.on && (S.planner.links || {})[i.id] && !done[i.id]) ? ' <span class="muted small">🔗</span>' : ''}${!activeOn(s, i, EDIT_DAY) ? ' <span class="muted small">(완료된 항목)</span>' : endOf(s, i) === addD(EDIT_DAY, 1) ? ` <span class="muted small">🏁 ${EDIT_DAY === today() ? '오늘' : '이날'} 완료</span>` : ''}</span><span class="p">+${done[i.id] || i.pts}점</span></button>`).join('')}
   </div>`;
   }).join('');
   return `<div class="wrap">
@@ -608,6 +611,115 @@ function dailyPayload() {
     최근7일: C.days.slice(-7).map(d => `${md(d.date)}(${WD[pd(d.date).getDay()]}) ${d.off ? '휴장' : pctTxt(d.pct)}${d.closed ? '' : '(장중)'}`),
     고정메모: (S.memos || []).filter(m => m.pinned).slice(-3).map(m => m.text.slice(0, 200)),
   };
+}
+
+/* ---------- 하루 플래너 연결 (읽기 전용) ----------
+   플래너·비서앱은 Firebase(bissa-sync)의 users/{uid}/data/{키} = { v: JSON 문자열, t, src } 로 동기화한다.
+   주식앱은 routines(루틴, doneDates=완료한 날짜들)와 weightLog(날짜별 체중)만 '읽는다'. 절대 쓰지 않는다.
+   자동 반영은 정정 가능한 최근 3일만: 지난 주가는 건드리지 않는다. */
+const PLANNER_FB = {
+  apiKey: "AIzaSyDMlWN3fginc5IRLcp7lrkuajlWHKhQwz8",
+  authDomain: "bissa-sync.firebaseapp.com",
+  databaseURL: "https://bissa-sync-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "bissa-sync",
+  storageBucket: "bissa-sync.firebasestorage.app",
+  messagingSenderId: "147900638424",
+  appId: "1:147900638424:web:882d4c582c5e8a9c8da3ad"
+};
+const PL = { user: null, routines: [], weightLog: {}, status: 'off', at: null, ref: null };
+const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+async function plannerInit() {
+  if (!S.planner || !S.planner.on) return;
+  try {
+    if (typeof firebase === 'undefined') {
+      PL.status = 'loading';
+      for (const f of ['app', 'auth', 'database']) await loadScript(`https://www.gstatic.com/firebasejs/10.14.1/firebase-${f}-compat.js`);
+    }
+    if (!firebase.apps.length) firebase.initializeApp(PLANNER_FB);
+    firebase.auth().onAuthStateChanged(u => {
+      PL.user = u;
+      if (PL.ref) { PL.ref.child('routines').off(); PL.ref.child('weightLog').off(); PL.ref = null; }
+      if (!u) { PL.status = 'login'; rerenderPlanner(); return; }
+      PL.status = 'syncing'; rerenderPlanner();
+      PL.ref = firebase.database().ref('users/' + u.uid + '/data');
+      const take = (key, fn) => PL.ref.child(key).on('value', snap => {
+        const o = snap.val(); try { fn(o && typeof o.v === 'string' ? JSON.parse(o.v) : null); } catch (e) {}
+        PL.status = 'ok'; PL.at = new Date(); applyPlanner(); rerenderPlanner();
+      }, err => { PL.status = 'error:' + (err && err.code || '읽기 실패'); rerenderPlanner(); });
+      take('routines', v => { PL.routines = Array.isArray(v) ? v : []; });
+      take('weightLog', v => { PL.weightLog = v && typeof v === 'object' ? v : {}; });
+    });
+  } catch (e) { PL.status = 'error:Firebase를 불러오지 못했어 (인터넷 확인)'; rerenderPlanner(); }
+}
+function plannerLogin() {
+  const pv = new firebase.auth.GoogleAuthProvider();
+  firebase.auth().signInWithPopup(pv).catch(e => {
+    if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/operation-not-supported-in-this-environment'].includes(e.code)) firebase.auth().signInWithRedirect(pv);
+    else alert('❌ 로그인 실패: ' + (e.code === 'auth/unauthorized-domain' ? 'Firebase 허용 도메인에 danmi0709-collab.github.io 가 아직 없어' : (e.message || e.code)));
+  });
+}
+const plRoutine = id => PL.routines.find(r => String(r.id) === String(id));
+// 플래너에서 완료한 루틴 → 연결된 주식 항목 자동 체크 / 플래너에서 체크를 풀면 자동 체크도 풀기
+// 주식앱에서 직접 누른 항목(manual)은 건드리지 않는다
+function applyPlanner() {
+  if (!S.planner || !S.planner.on || PL.status !== 'ok') return;
+  const links = S.planner.links || {}, items = allItems(); let changed = false;
+  for (const d of editableDays()) {
+    const rec = S.days[d] || { done: {} };
+    rec.done = rec.done || {};
+    const auto = rec.auto || {}, manual = rec.manual || {}; let touched = false;
+    for (const [itemId, rid] of Object.entries(links)) {
+      const it = items.find(i => i.id === itemId); if (!it || manual[itemId] || !activeOn(it.sec, it, d)) continue;
+      const r = plRoutine(rid), doneP = !!(r && (r.doneDates || []).includes(d));
+      if (doneP && !rec.done[itemId]) { rec.done[itemId] = it.pts; auto[itemId] = 1; touched = true; }
+      else if (!doneP && auto[itemId] && rec.done[itemId]) { delete rec.done[itemId]; delete auto[itemId]; touched = true; }
+    }
+    if (touched) { rec.auto = auto; if (!rec.target) rec.target = S.settings.target; rec.coreIds = coreIdsOn(d); S.days[d] = rec; changed = true; }
+    if (S.planner.weight !== false) {
+      const w = parseFloat(PL.weightLog[d]);
+      if (w > 20 && w < 300) {
+        const ex = S.weights.find(x => x.date === d);
+        if (!ex) { S.weights.push({ date: d, val: w, src: 'planner' }); changed = true; }
+        else if (ex.src === 'planner' && +ex.val !== w) { ex.val = w; changed = true; }
+      }
+    }
+  }
+  if (changed) { save(); if (!$('#sheet').classList.contains('open')) render(); }
+}
+function rerenderPlanner() { if ($('#sheet').classList.contains('open') && document.getElementById('plannerCard')) openSettings(true); }
+// 이름이 같거나(공백·괄호 무시) 한쪽이 다른 쪽을 포함하면 짝 추천
+const normName = t => String(t || '').replace(/\[[^\]]*\]|\([^)]*\)|\s/g, '').toLowerCase();
+function suggestLinks() {
+  const links = S.planner.links = S.planner.links || {}; let n = 0;
+  const rs = PL.routines.filter(r => !r.paused);
+  allItems().filter(i => !gone(i) && !gone(i.sec) && !links[i.id]).forEach(i => {
+    const a = normName(i.name); if (!a) return;
+    const r = rs.find(r => normName(r.text) === a) || rs.find(r => { const b = normName(r.text); return b && (a.includes(b) || b.includes(a)); });
+    if (r) { links[i.id] = r.id; n++; }
+  });
+  return n;
+}
+const PL_CAT = { self: '자기개발', writer: '소설가', investor: '투자자', family: '가족', school: '학교' };
+function plannerCard() {
+  const P = S.planner || {}, st = PL.status;
+  const stTxt = !P.on ? '꺼짐' : st === 'ok' ? '연결됨' : st === 'login' ? '로그인 필요' : st.startsWith('error') ? '오류' : '연결 중…';
+  let body = `<p class="muted small" style="margin-bottom:8px">하루 플래너에서 루틴을 완료하면 짝지은 항목이 여기서 자동 체크되고, 플래너에 적은 체중이 체중 실적으로 들어와. 플래너 기록은 읽기만 하고 절대 바꾸지 않아. 자동 반영은 오늘·어제·그제만.</p>`;
+  if (!P.on) return body + `<button class="btn" data-act="plOn" style="width:100%">🔗 플래너 연결 켜기</button>`;
+  if (st === 'login') body += `<button class="btn" data-act="plLogin" style="width:100%">구글로 로그인 (플래너와 같은 계정)</button>`;
+  if (st.startsWith('error')) body += `<div class="corewarn" style="margin-bottom:8px">❌ ${esc(st.slice(6))}</div>`;
+  if (st === 'ok') {
+    const rs = PL.routines.filter(r => !r.paused), links = P.links || {};
+    const opts = sel => `<option value="">— 연결 안 함 —</option>` + Object.keys(PL_CAT).concat([...new Set(rs.map(r => r.category || 'self'))].filter(c => !PL_CAT[c])).map(c => {
+      const g = rs.filter(r => (r.category || 'self') === c); return g.length ? `<optgroup label="${esc(PL_CAT[c] || c)}">${g.map(r => `<option value="${esc(r.id)}" ${String(sel) === String(r.id) ? 'selected' : ''}>${esc(r.text)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+    const nLinked = Object.values(links).filter(Boolean).length;
+    body += `<div class="small" style="margin-bottom:6px">✅ ${esc(PL.user && PL.user.email || '')} · 루틴 ${rs.length}개 · 연결 ${nLinked}개${PL.at ? ` · ${pad(PL.at.getHours())}:${pad(PL.at.getMinutes())} 갱신` : ''}</div>
+      <div class="row2" style="margin-bottom:8px"><button class="btn ghost small" data-act="plSuggest" style="flex:1">✨ 이름으로 자동 짝짓기</button><button class="btn ghost small" data-act="plLogout" style="flex:1">로그아웃</button></div>
+      <label class="field"><span>체중도 가져오기</span><input type="checkbox" data-plweight ${P.weight !== false ? 'checked' : ''} style="width:auto"></label>
+      ${S.sectors.filter(sc => !gone(sc)).map(sc => `<div class="small" style="font-weight:700;margin:10px 0 2px">${esc(sc.emoji)} ${esc(sc.name)}</div>` + sc.items.filter(i => !gone(i)).map(i => `<label class="plrow"><span class="grow">${i.core ? '⭐ ' : ''}${esc(i.name)}</span><select data-pllink="${i.id}">${opts(links[i.id])}</select></label>`).join('')).join('')}
+      <button class="btn ghost small" data-act="plOff" style="width:100%;margin-top:10px">연결 끄기</button>`;
+  } else if (st !== 'login' && !st.startsWith('error')) body += `<div class="muted small">연결 중…</div>`;
+  return body.replace(/^/, '') && `<div id="plannerCard">${body}</div>`;
 }
 
 function syncDaily() {
@@ -862,6 +974,7 @@ function openSettings(keepScroll) {
     <label class="field"><span>체중 방향</span><select data-wg="dir"><option value="down" ${S.weightGoal.dir === 'down' ? 'selected' : ''}>빼기</option><option value="up" ${S.weightGoal.dir === 'up' ? 'selected' : ''}>늘리기</option></select></label>
     <label class="field"><span>월 저축 목표 (원)</span><input data-top="savingGoal" type="number" inputmode="numeric" value="${S.savingGoal}" style="width:140px"></label>
   </div>
+  <div class="card"><h3>🗓️ 하루 플래너 연결 <span class="sub">${!(S.planner || {}).on ? '꺼짐' : PL.status === 'ok' ? '연결됨' : PL.status === 'login' ? '로그인 필요' : PL.status.startsWith('error') ? '오류' : '연결 중'}</span></h3>${plannerCard()}</div>
   <div class="card"><h3>노션 자동 전송 <span class="sub">${S.relayUrl ? '연결됨' : '연결 안 됨'}</span></h3>
     <p class="muted small" style="margin-bottom:8px">구글 Apps Script 웹 앱 주소 끝에 <b>?key=암호</b>를 붙여서 넣어. 연결되면 주간 리포트에 📮 버튼이 생겨.</p>
     <input data-top="relayUrl" value="${esc(S.relayUrl)}" placeholder="https://script.google.com/macros/s/…/exec?key=…" style="width:100%">
@@ -903,6 +1016,7 @@ document.addEventListener('click', e => {
     rec.done = rec.done || {};
     const it = allItems().find(i => i.id === d.item);
     if (rec.done[d.item]) delete rec.done[d.item]; else if (it) rec.done[d.item] = it.pts;
+    if (S.planner && S.planner.links && S.planner.links[d.item]) { rec.manual = rec.manual || {}; rec.manual[d.item] = 1; if (rec.auto) delete rec.auto[d.item]; }
     rec.target = st.target; rec.coreIds = coreIdsOn(EDIT_DAY);
     save(); render();
     if (rec.done[d.item] && navigator.vibrate) navigator.vibrate(15);
@@ -1040,6 +1154,11 @@ document.addEventListener('click', e => {
       copyText(txt).then(ok => ok ? toast(`📋 메모 ${S.memos.length}개를 복사했어`) : window.prompt('여기서 직접 복사해 줘', txt));
       break;
     }
+    case 'plOn': S.planner = Object.assign({ links: {}, weight: true }, S.planner, { on: true }); save(); PL.status = 'loading'; openSettings(true); plannerInit(); break;
+    case 'plOff': if (confirm('플래너 연결을 끌까? (짝지은 정보는 남겨 둬)')) { S.planner.on = false; save(); if (PL.ref) { PL.ref.child('routines').off(); PL.ref.child('weightLog').off(); PL.ref = null; } PL.status = 'off'; openSettings(true); } break;
+    case 'plLogin': plannerLogin(); break;
+    case 'plLogout': if (typeof firebase !== 'undefined') firebase.auth().signOut(); break;
+    case 'plSuggest': { const n = suggestLinks(); save(); applyPlanner(); openSettings(true); toast(n ? `✨ ${n}개 짝지었어. 맞는지 확인해 줘` : '이름이 비슷한 루틴을 못 찾았어. 직접 골라 줘'); break; }
     case 'relayTest': {
       const inp = document.querySelector('[data-top="relayUrl"]'); S.relayUrl = inp.value.trim(); save();
       if (!S.relayUrl) { toast('주소를 먼저 넣어 줘'); break; }
@@ -1076,6 +1195,8 @@ function addDisc(title, pct) {
 document.addEventListener('change', e => {
   const el = e.target, d = el.dataset;
   if (d.set) { const v = parseFloat(el.value); if (v > 0) { S.settings[d.set] = v; save(); } else el.value = S.settings[d.set]; return; }
+  if (d.pllink) { S.planner.links = S.planner.links || {}; if (el.value) S.planner.links[d.pllink] = el.value; else delete S.planner.links[d.pllink]; save(); applyPlanner(); return; }
+  if (d.plweight !== undefined) { S.planner.weight = el.checked; save(); applyPlanner(); return; }
   if (d.top) { S[d.top] = d.top === 'savingGoal' ? (parseInt(el.value, 10) || 0) : d.top === 'relayUrl' ? el.value.trim() : el.value.trim() || S[d.top]; save(); return; }
   if (d.wg) { S.weightGoal[d.wg] = el.value; save(); return; }
   if (d.themeSel !== undefined) { try { localStorage.setItem(KEY + '_theme', el.value); } catch (x) {} applyTheme(); return; }
@@ -1124,10 +1245,10 @@ document.addEventListener('click', e => {
   if (v) { photoUrl(v).then(u => { if (!u) return; $('#viewerImg').src = u; $('#viewer').classList.remove('hidden'); }); return; }
   if (e.target.id === 'viewer' || e.target.id === 'viewerImg') { $('#viewer').classList.add('hidden'); $('#viewerImg').removeAttribute('src'); }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); syncDaily(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); syncDaily(); applyPlanner(); } });
 window.addEventListener('resize', () => { if (TAB === 'home') render(); });
 
-load(); migrateEnded(); applyTheme(); lastDay = today(); render(); syncDaily(); cleanPhotos();
+load(); migrateEnded(); applyTheme(); lastDay = today(); render(); syncDaily(); cleanPhotos(); plannerInit();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
