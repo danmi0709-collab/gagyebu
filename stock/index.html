@@ -237,11 +237,11 @@ textarea{font-family:inherit;font-size:16px;color:var(--text);background:var(--c
 <div id="app"></div>
 
 <nav class="tabbar"><div class="in">
-  <button data-tab="home" class="on"><span class="i">📈</span>시세</button>
+  <button data-tab="home"><span class="i">📈</span>시세</button>
   <button data-tab="today"><span class="i">✅</span>오늘 장</button>
   <button data-tab="perf"><span class="i">📊</span>실적·공시</button>
   <button data-tab="div"><span class="i">💰</span>배당</button>
-  <button data-tab="memo"><span class="i">📝</span>메모</button>
+  <button data-tab="memo" class="on"><span class="i">📝</span>메모</button>
 </div></nav>
 
 <div class="sheet" id="sheet"></div>
@@ -421,7 +421,7 @@ function compute() {
 }
 
 /* ---------- 화면 ---------- */
-let TAB = 'home', RANGE = 30, EDIT_DAY = null, lastPrice = null;
+let TAB = 'memo', RANGE = 30, EDIT_DAY = null, lastPrice = null;
 const $ = s => document.querySelector(s);
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
 
