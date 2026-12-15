@@ -553,6 +553,24 @@ function ceoLine(mon, sun) {
   }
   return set ? `C. Core 달성 ${hit}일 / C 정한 날 ${set}일 (항목 ${items}개 중 ${itemsDone}개)` : '';
 }
+// ⏱️ 하루 플래너 DO칸(실제 한 일) 시간 합계, 카테고리별. 플래너와 같은 규칙: 루틴·기타는 시간 안 정했으면 40분
+function timeLine(mon, sun) {
+  if (!PL.got.plannerData) return '';
+  const hm = m => { const h = Math.floor(m / 60), r = m % 60; return h ? `${h}시간${r ? ` ${r}분` : ''}` : `${r}분`; };
+  const byCat = {}; let tot = 0;
+  for (let d = mon; d <= sun; d = addD(d, 1)) {
+    const ds = ((PL.pdata[d] || {}).doSlots) || {};
+    Object.values(ds).forEach(arr => (Array.isArray(arr) ? arr : []).forEach(c => {
+      const m = Math.round(+c.durationMin || ((c.t === 'r' || c.t === 'x') ? 40 : 0)); if (!m) return;
+      const r = c.t === 'r' ? PL.routines.find(x => x.id === c.id) : null;
+      const k = c.t === 'r' ? ((r && r.category) || c.cat || 'self') : c.t === 't' ? '할일' : '기타';
+      byCat[k] = (byCat[k] || 0) + m; tot += m;
+    }));
+  }
+  if (!tot) return '';
+  const name = k => { const b = BISSA_CATS.find(x => x[0] === k); return b ? ((PL.catNames || {})[k] || b[1]) : k; };
+  return Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, m]) => `${name(k)} ${hm(m)}`).join(' · ') + ` · 합계 ${hm(tot)}`;
+}
 function readingLine(mon, sun) {
   if (!PL.got.books) return '';
   const inW = d => d >= mon && d <= sun;
@@ -601,6 +619,7 @@ function weekReport(C, mon) {
     `- 일별: ${daily}`,
     ...(ceoLine(mon, sun) ? [`- CEO: ${ceoLine(mon, sun)}`] : []),
     ...(readingLine(mon, sun) ? [`- 독서: ${readingLine(mon, sun)}`] : []),
+    ...(timeLine(mon, sun) ? [`- 실제 시간(DO): ${timeLine(mon, sun)}`] : []),
     `- 한 줄 회고: `,
   ].join('\n');
 }
@@ -664,8 +683,8 @@ const PLANNER_FB = {
   appId: "1:147900638424:web:882d4c582c5e8a9c8da3ad"
 };
 const BISSA_CATS = [['self', '자기개발', '🌱'], ['writer', '소설가', '✍️'], ['investor', '투자자', '💰'], ['family', '가족', '👧'], ['school', '학교', '🏫']];
-const PL = { user: null, routines: [], weightLog: {}, catNames: {}, sleepLog: {}, books: [], hall: [], ceo: {}, status: 'off', at: null, ref: null, got: {} };
-const PL_KEYS = ['routines', 'weightLog', 'catNames', 'sleepLog', 'books', 'hallOfFame', 'ceoDaily'];
+const PL = { user: null, routines: [], weightLog: {}, catNames: {}, sleepLog: {}, books: [], hall: [], ceo: {}, pdata: {}, status: 'off', at: null, ref: null, got: {} };
+const PL_KEYS = ['routines', 'weightLog', 'catNames', 'sleepLog', 'books', 'hallOfFame', 'ceoDaily', 'plannerData'];
 const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
 const isBissaDay = d => !!(S.planner && S.planner.on && S.planner.since && d >= S.planner.since);
 const scoredRoutines = () => PL.routines.filter(r => !r.paused && +r.pts >= 1 && +r.pts <= 5);
@@ -694,6 +713,7 @@ async function plannerInit() {
         if (key === 'books') PL.books = Array.isArray(v) ? v : [];
         if (key === 'hallOfFame') PL.hall = Array.isArray(v) ? v : [];
         if (key === 'ceoDaily') PL.ceo = v && typeof v === 'object' ? v : {};
+        if (key === 'plannerData') PL.pdata = v && typeof v === 'object' ? v : {};
         PL.got[key] = true;
         if (PL.got.routines) { PL.status = 'ok'; PL.at = new Date(); applyPlanner(); }
         rerenderPlanner();
