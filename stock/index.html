@@ -280,7 +280,7 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 function defaults() {
   return {
     v: 1, name: '홍한나', code: 'HHN', start: today(), base: 10000, shares: 1000000,
-    settings: { target: 9, up: 1.5, down: 1.5, cap: 3, offLimit: 4, divStreak: 7, divRatio: 0.7 },
+    settings: { target: 9, up: 1.5, down: 1.5, cap: 3, offLimit: 4, divStreak: 7, divRatio: 0.7, writerWeekHours: 10 },
     sectors: [
       { id: 'write', emoji: '✍️', name: '창작', items: [
         { id: 'w1', name: '습작 원고 30분 (새로 쓰기·고치기)', pts: 3 },
@@ -553,23 +553,51 @@ function ceoLine(mon, sun) {
   }
   return set ? `C. Core 달성 ${hit}일 / C 정한 날 ${set}일 (항목 ${items}개 중 ${itemsDone}개)` : '';
 }
-// ⏱️ 하루 플래너 DO칸(실제 한 일) 시간 합계, 카테고리별. 플래너와 같은 규칙: 루틴·기타는 시간 안 정했으면 40분
-function timeLine(mon, sun) {
-  if (!PL.got.plannerData) return '';
-  const hm = m => { const h = Math.floor(m / 60), r = m % 60; return h ? `${h}시간${r ? ` ${r}분` : ''}` : `${r}분`; };
-  const byCat = {}; let tot = 0;
+// ⏱️ 하루 플래너 PLAN(계획)·DO(실제) 시간 합계, 카테고리별. 플래너와 같은 규칙: DO의 루틴·기타는 시간 안 정했으면 40분
+const hmin = m => { const h = Math.floor(m / 60), r = m % 60; return h ? `${h}시간${r ? ` ${r}분` : ''}` : `${r}분`; };
+function catMinutes(mon, sun, col) {
+  const byCat = {};
   for (let d = mon; d <= sun; d = addD(d, 1)) {
-    const ds = ((PL.pdata[d] || {}).doSlots) || {};
+    const ds = ((PL.pdata[d] || {})[col === 'do' ? 'doSlots' : 'slots']) || {};
     Object.values(ds).forEach(arr => (Array.isArray(arr) ? arr : []).forEach(c => {
-      const m = Math.round(+c.durationMin || ((c.t === 'r' || c.t === 'x') ? 40 : 0)); if (!m) return;
+      const m = Math.round(+c.durationMin || (col === 'do' && (c.t === 'r' || c.t === 'x') ? 40 : 0)); if (!m) return;
       const r = c.t === 'r' ? PL.routines.find(x => x.id === c.id) : null;
       const k = c.t === 'r' ? ((r && r.category) || c.cat || 'self') : c.t === 't' ? '할일' : '기타';
-      byCat[k] = (byCat[k] || 0) + m; tot += m;
+      byCat[k] = (byCat[k] || 0) + m;
     }));
   }
-  if (!tot) return '';
-  const name = k => { const b = BISSA_CATS.find(x => x[0] === k); return b ? ((PL.catNames || {})[k] || b[1]) : k; };
-  return Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, m]) => `${name(k)} ${hm(m)}`).join(' · ') + ` · 합계 ${hm(tot)}`;
+  return byCat;
+}
+const catName = k => { const b = BISSA_CATS.find(x => x[0] === k); return b ? ((PL.catNames || {})[k] || b[1]) : k; };
+// 예: 소설가 계획 6시간 → 실제 3시간 10분 · … · 합계 계획 9시간 → 실제 7시간
+function timeLine(mon, sun) {
+  if (!PL.got.plannerData) return '';
+  const pl = catMinutes(mon, sun, 'plan'), dn = catMinutes(mon, sun, 'do');
+  const keys = [...new Set([...Object.keys(pl), ...Object.keys(dn)])].sort((a, b) => ((dn[b] || 0) - (dn[a] || 0)) || ((pl[b] || 0) - (pl[a] || 0)));
+  if (!keys.length) return '';
+  const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  const one = (n, p, d) => `${n} 계획 ${p ? hmin(p) : '없음'} → 실제 ${hmin(d || 0)}`;
+  return keys.map(k => one(catName(k), pl[k], dn[k])).join(' · ') + ` · ${one('합계', sum(pl), sum(dn))}`;
+}
+// ✍️ 소설가 DO 시간이 그 주(월~일) 목표 시간을 넘으면 공시(+1%) 자동. 오늘 날짜로만 낸다(지난 주가는 안 바꿈)
+function autoWriterDisc() {
+  if (!PL.got.plannerData || !PL.got.routines) return false;
+  const t = today(), goal = +S.settings.writerWeekHours || 0; if (!goal) return false;
+  let ch = false;
+  if (!S.writerAutoSince) { S.writerAutoSince = t; ch = true; }
+  S.writerDiscKeys = S.writerDiscKeys || [];
+  const monOf = d => { const w = new Date(d + 'T00:00:00').getDay(); return addD(d, -((w + 6) % 7)); };
+  [addD(monOf(t), -7), monOf(t)].forEach(mon => {
+    const sun = addD(mon, 6); if (sun < S.writerAutoSince) return;
+    const key = 'writer@' + mon; if (S.writerDiscKeys.includes(key)) return;
+    const m = catMinutes(mon, sun < t ? sun : t, 'do').writer || 0;
+    if (m < goal * 60) return;
+    S.writerDiscKeys.push(key); ch = true;
+    const title = `✍️ ${catName('writer')} 주 목표 ${goal}시간 돌파 (${md(mon)} 주 ${hmin(m)})`;
+    S.disclosures.push({ id: uid(), date: t, title, pct: 1, auto: true });
+    toast(`📢 ${title} +1% 자동 공시`);
+  });
+  return ch;
 }
 function readingLine(mon, sun) {
   if (!PL.got.books) return '';
@@ -619,7 +647,7 @@ function weekReport(C, mon) {
     `- 일별: ${daily}`,
     ...(ceoLine(mon, sun) ? [`- CEO: ${ceoLine(mon, sun)}`] : []),
     ...(readingLine(mon, sun) ? [`- 독서: ${readingLine(mon, sun)}`] : []),
-    ...(timeLine(mon, sun) ? [`- 실제 시간(DO): ${timeLine(mon, sun)}`] : []),
+    ...(timeLine(mon, sun) ? [`- 시간(PLAN→DO): ${timeLine(mon, sun)}`] : []),
     `- 한 줄 회고: `,
   ].join('\n');
 }
@@ -780,6 +808,7 @@ function applyPlanner() {
     }
   }
   if (autoBookDisc()) changed = true;
+  if (autoWriterDisc()) changed = true;
   if (changed) { save(); if (!$('#sheet').classList.contains('open')) render(); }
 }
 // 📚 비서앱 명예의 전당(hallOfFame)에 새 완독이 생기면 완독 공시(+1%)를 자동으로. 오늘 날짜로만 낸다(지난 주가는 안 바꿈)
@@ -1102,6 +1131,7 @@ function openSettings(keepScroll) {
     ${f('cap', '상한가 %', '목표 넘겨 더 하면 여기까지')}
     ${f('offLimit', '한 달 휴장 한도', '')}
     ${f('divStreak', '배당 연속 일수', '')}
+    ${f('writerWeekHours', '✍️ 소설가 주 목표 시간', '플래너 DO 합계가 넘으면 +1% 자동 공시', 'step="0.5"')}
     <p class="muted small" style="margin-top:8px">규칙을 바꾸면 이미 기록한 날은 그날 기준 그대로 두고, 앞으로의 날부터 적용돼. (단, 상승·하락 %는 전체에 다시 계산돼.)</p>
   </div>
   ${isBissaDay(today()) ? `<div class="card"><h3>사업부 · 하루 체크 항목 <span class="sub">비서앱에서 관리</span></h3><p class="muted small">지금은 비서앱 루틴을 쓰고 있어. 항목 추가·이름·점수는 비서앱에서 바꾸고, ⭐는 아래 '📱 비서앱 루틴 연결'에서 정해.</p>${endedSecs ? `<div class="endedlist" style="margin-top:10px"><div class="small" style="font-weight:700;margin-bottom:4px">예전 사업부 (기록 보관)</div>${endedSecs}</div>` : ''}</div>` : `<div class="card"><h3>사업부 · 하루 체크 항목 <span class="sub">사업부당 3개 이하 추천</span></h3>${secs}
