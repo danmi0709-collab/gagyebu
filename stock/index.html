@@ -539,6 +539,18 @@ function viewToday(C) {
 }
 
 // 한 주(월~일) 리포트를 노션에 붙여넣기 좋은 마크다운으로
+// 📚 비서앱 독서탭(읽는 중 + 이번 주 완독): 책별 읽은 날·늘어난 쪽. 하루 플래너·비서앱에서 쌓은 readDates/pageGain 기준
+function readingLine(mon, sun) {
+  if (!PL.got.books) return '';
+  const inW = d => d >= mon && d <= sun;
+  const row = (b, done) => {
+    const days = (b.readDates || []).filter(inW).length;
+    const g = Object.entries(b.pageGain || {}).reduce((a, [d, v]) => inW(d) ? a + (+v || 0) : a, 0);
+    return `『${b.title}』 ${done ? '🏆완독 · ' : ''}${days}일${g ? ` +${g}쪽` : ''}`;
+  };
+  return PL.books.filter(b => !b.status || b.status === 'reading').map(b => row(b, false))
+    .concat(PL.hall.filter(b => b.completedAt && inW(b.completedAt)).map(b => row(b, true))).join(' · ');
+}
 function weekReport(C, mon) {
   const sun = addD(mon, 6), t = today();
   const ds = C.days.filter(d => d.date >= mon && d.date <= sun);
@@ -574,6 +586,7 @@ function weekReport(C, mon) {
     `- 공시: ${dc.length ? dc.join(', ') : '없음'}`,
     `- 배당: ${cp.length ? cp.length + '장 (' + cp.join(', ') + ')' : '없음'}`,
     `- 일별: ${daily}`,
+    ...(readingLine(mon, sun) ? [`- 독서: ${readingLine(mon, sun)}`] : []),
     `- 한 줄 회고: `,
   ].join('\n');
 }
@@ -637,8 +650,8 @@ const PLANNER_FB = {
   appId: "1:147900638424:web:882d4c582c5e8a9c8da3ad"
 };
 const BISSA_CATS = [['self', '자기개발', '🌱'], ['writer', '소설가', '✍️'], ['investor', '투자자', '💰'], ['family', '가족', '👧'], ['school', '학교', '🏫']];
-const PL = { user: null, routines: [], weightLog: {}, catNames: {}, sleepLog: {}, status: 'off', at: null, ref: null, got: {} };
-const PL_KEYS = ['routines', 'weightLog', 'catNames', 'sleepLog'];
+const PL = { user: null, routines: [], weightLog: {}, catNames: {}, sleepLog: {}, books: [], hall: [], status: 'off', at: null, ref: null, got: {} };
+const PL_KEYS = ['routines', 'weightLog', 'catNames', 'sleepLog', 'books', 'hallOfFame'];
 const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
 const isBissaDay = d => !!(S.planner && S.planner.on && S.planner.since && d >= S.planner.since);
 const scoredRoutines = () => PL.routines.filter(r => !r.paused && +r.pts >= 1 && +r.pts <= 5);
@@ -664,6 +677,8 @@ async function plannerInit() {
         if (key === 'weightLog') PL.weightLog = v && typeof v === 'object' ? v : {};
         if (key === 'catNames') PL.catNames = v && typeof v === 'object' ? v : {};
         if (key === 'sleepLog') PL.sleepLog = v && typeof v === 'object' ? v : {};
+        if (key === 'books') PL.books = Array.isArray(v) ? v : [];
+        if (key === 'hallOfFame') PL.hall = Array.isArray(v) ? v : [];
         PL.got[key] = true;
         if (PL.got.routines) { PL.status = 'ok'; PL.at = new Date(); applyPlanner(); }
         rerenderPlanner();
