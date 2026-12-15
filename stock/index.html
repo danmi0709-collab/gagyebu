@@ -540,6 +540,19 @@ function viewToday(C) {
 
 // 한 주(월~일) 리포트를 노션에 붙여넣기 좋은 마크다운으로
 // 📚 비서앱 독서탭(읽는 중 + 이번 주 완독): 책별 읽은 날·늘어난 쪽. 하루 플래너·비서앱에서 쌓은 readDates/pageGain 기준
+// 👑 하루 플래너·비서앱 CEO(C. Core): C를 정한 날 중 C를 다 끝낸 날. 체크 또는 같은 이름 루틴을 그날 끝낸 것
+function ceoLine(mon, sun) {
+  if (!PL.got.ceoDaily) return '';
+  const core = x => String(x || '').trim().replace(/\s*『[^』]*』$/, '').replace(/^[^\s0-9A-Za-z가-힣\[\(]+\s+/, '').trim();
+  const doneOn = (it, d, ck) => ck || PL.routines.some(r => (r.text === core(it) || r.text === String(it).trim()) && (r.doneDates || []).includes(d));
+  let set = 0, hit = 0, items = 0, itemsDone = 0;
+  for (let d = mon; d <= sun; d = addD(d, 1)) {
+    const c = PL.ceo[d]; if (!c || !(c.C || []).length) continue;
+    const dn = c.C.map((it, i) => doneOn(it, d, (c.C_done || [])[i]));
+    set++; items += dn.length; itemsDone += dn.filter(Boolean).length; if (dn.every(Boolean)) hit++;
+  }
+  return set ? `C. Core 달성 ${hit}일 / C 정한 날 ${set}일 (항목 ${items}개 중 ${itemsDone}개)` : '';
+}
 function readingLine(mon, sun) {
   if (!PL.got.books) return '';
   const inW = d => d >= mon && d <= sun;
@@ -586,6 +599,7 @@ function weekReport(C, mon) {
     `- 공시: ${dc.length ? dc.join(', ') : '없음'}`,
     `- 배당: ${cp.length ? cp.length + '장 (' + cp.join(', ') + ')' : '없음'}`,
     `- 일별: ${daily}`,
+    ...(ceoLine(mon, sun) ? [`- CEO: ${ceoLine(mon, sun)}`] : []),
     ...(readingLine(mon, sun) ? [`- 독서: ${readingLine(mon, sun)}`] : []),
     `- 한 줄 회고: `,
   ].join('\n');
@@ -650,8 +664,8 @@ const PLANNER_FB = {
   appId: "1:147900638424:web:882d4c582c5e8a9c8da3ad"
 };
 const BISSA_CATS = [['self', '자기개발', '🌱'], ['writer', '소설가', '✍️'], ['investor', '투자자', '💰'], ['family', '가족', '👧'], ['school', '학교', '🏫']];
-const PL = { user: null, routines: [], weightLog: {}, catNames: {}, sleepLog: {}, books: [], hall: [], status: 'off', at: null, ref: null, got: {} };
-const PL_KEYS = ['routines', 'weightLog', 'catNames', 'sleepLog', 'books', 'hallOfFame'];
+const PL = { user: null, routines: [], weightLog: {}, catNames: {}, sleepLog: {}, books: [], hall: [], ceo: {}, status: 'off', at: null, ref: null, got: {} };
+const PL_KEYS = ['routines', 'weightLog', 'catNames', 'sleepLog', 'books', 'hallOfFame', 'ceoDaily'];
 const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
 const isBissaDay = d => !!(S.planner && S.planner.on && S.planner.since && d >= S.planner.since);
 const scoredRoutines = () => PL.routines.filter(r => !r.paused && +r.pts >= 1 && +r.pts <= 5);
@@ -679,6 +693,7 @@ async function plannerInit() {
         if (key === 'sleepLog') PL.sleepLog = v && typeof v === 'object' ? v : {};
         if (key === 'books') PL.books = Array.isArray(v) ? v : [];
         if (key === 'hallOfFame') PL.hall = Array.isArray(v) ? v : [];
+        if (key === 'ceoDaily') PL.ceo = v && typeof v === 'object' ? v : {};
         PL.got[key] = true;
         if (PL.got.routines) { PL.status = 'ok'; PL.at = new Date(); applyPlanner(); }
         rerenderPlanner();
