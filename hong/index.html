@@ -1282,6 +1282,9 @@
   .ia-txlist { display:flex; flex-direction:column; gap:4px; }
   .ia-tx { display:grid; grid-template-columns:62px 1fr auto 26px; gap:8px; align-items:start; padding:7px 10px; border-radius:8px; background:var(--card2); font-size:12px; }
   .ia-tx-del { border:none; background:transparent; color:var(--text2); font-size:14px; cursor:pointer; padding:0 4px; } .ia-tx-del:hover { color:#f85149; }
+  .ia-merge { margin:0 0 10px; padding:8px 10px; border-radius:10px; background:var(--card2); font-size:12px; line-height:2; grid-column:1/-1; }
+  .ia-merge select { padding:3px 6px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text); font-family:inherit; font-size:12px; }
+  .ia-merge button { padding:4px 12px; border-radius:8px; border:none; background:var(--accent); color:#fff; font-size:12px; cursor:pointer; font-family:inherit; }
   .ia-tx.clk { cursor:pointer; } .ia-tx.clk:hover { filter:brightness(.96); }
   .ia-tx.warn { border-left:3px solid #f85149; background:rgba(248,81,73,.08); }
   .ia-tx-d { color:var(--text2); } .ia-tx-a { font-weight:700; white-space:nowrap; }
@@ -2129,7 +2132,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v85'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v86'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3259,7 +3262,9 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
   const lmAll = loadBudgetLearn(); Object.keys(lmAll).forEach(k => { if (lmAll[k] && lmAll[k].item) oldNames[lmAll[k].item] = true; });
   Object.keys(oldNames).forEach(o => {
     if (!o || bi.items[o]) return;
-    const cand = budgetNames.filter(n => n !== o && (n.indexOf(o) >= 0 || o.indexOf(n) >= 0)).sort((a, b) => Math.abs(a.length - o.length) - Math.abs(b.length - o.length))[0];
+    const toks = x => x.split(/[^0-9A-Za-z가-힣]+/).filter(w => w.length >= 2);
+    const similar = n => n.indexOf(o) >= 0 || o.indexOf(n) >= 0 || toks(n).some(w => o.indexOf(w) >= 0) || toks(o).some(w => n.indexOf(w) >= 0);
+    const cand = budgetNames.filter(n => n !== o && similar(n)).sort((a, b) => Math.abs(a.length - o.length) - Math.abs(b.length - o.length))[0];
     if (!cand) return;
     const u = itemNameUsage(o);
     if (u.total > 0) _iaOrphans.push({ from: o, to: cand, tx: u.tx, learn: u.learn + u.mer });
@@ -3358,6 +3363,7 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
     '<div class="ia-list">' + listHtml + '</div>' +
     '<div class="ia-detail">' +
       '<div class="ia-h">' + r.name + ' 한눈에 보기</div>' +
+      (!it ? '<div class="ia-merge">🔀 이 항목은 연예산에 없어요. 같은 성격의 다른 항목이 있으면 합칠 수 있어요: <select id="iaMergeTo">' + rows.filter(x => x.name !== r.name && x.it).map(x => '<option value="' + iaEsc(x.name) + '">' + iaEsc(x.name) + '</option>').join('') + '</select> <button onclick="iaMergeManual(\'' + iaEsc(r.name).replace(/&#39;/g, "\\'") + '\')">합치기</button></div>' : '') +
       '<div class="ia-sec"><div class="ia-t">① 매달 얼마나 쓰나요?</div>' + barsHtml +
         '<div class="ia-note">막대 위 가는 선 = 월 예산 · 빨간 막대 = 예산 초과 · <b>달을 누르면 아래에 그 달 지출 내역이 나와요</b><br>' + nAvg + '개월 평균 <b>' + formatKRW(Math.round(r.avg)) + '</b> · 가장 많은 달 ' + iaMonthNo(maxM.ym) + '월 ' + formatKRW(maxM.v) + ' · 가장 적은 달 ' + iaMonthNo(minM.ym) + '월 ' + formatKRW(minM.v) + '</div></div>' +
       '<div class="ia-sec"><div class="ia-t">② ' + (isCurrentMonth ? '이번 달' : getMonthLabel(nowYM)) + '은 연예산에 비해 어때요?</div><div class="ia-text">' + q2 + '</div></div>' +
@@ -3547,6 +3553,15 @@ function iaUndoPrefill() {
 }
 
 let _iaOrphans = [];
+function iaMergeManual(from) {
+  const sel = document.getElementById('iaMergeTo'); if (!sel || !sel.value) { showToast('합칠 항목이 없어요'); return; }
+  const to = sel.value, u = itemNameUsage(from);
+  if (!confirm("'" + from + "' 내역 " + u.tx + "건과 자동 인식 기록을 '" + to + "'로 합칠까요?\n(합친 뒤 '" + from + "' 항목은 사라지고, 내역은 모두 '" + to + "'로 바뀌어요)")) return;
+  const r = renameItemEverywhere(from, to);
+  analysisItemName = to;
+  showToast("✅ '" + from + "' → '" + to + "' 내역 " + r.tx + "건을 합쳤어요", '#4285f4');
+  renderTab2();
+}
 function iaMergeOrphan(i) {
   const o = _iaOrphans[i]; if (!o) return;
   if (!confirm("'" + o.from + "' 내역 " + o.tx + "건과 자동 인식 기록을 '" + o.to + "'로 합칠까요?")) return;
