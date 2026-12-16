@@ -1281,6 +1281,7 @@
   .ia-sortbar button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
   .ia-txlist { display:flex; flex-direction:column; gap:4px; }
   .ia-tx { display:grid; grid-template-columns:62px 1fr auto; gap:8px; align-items:start; padding:7px 10px; border-radius:8px; background:var(--card2); font-size:12px; }
+  .ia-tx.clk { cursor:pointer; } .ia-tx.clk:hover { filter:brightness(.96); }
   .ia-tx.warn { border-left:3px solid #f85149; background:rgba(248,81,73,.08); }
   .ia-tx-d { color:var(--text2); } .ia-tx-a { font-weight:700; white-space:nowrap; }
   .ia-tx-f { color:#f85149; font-size:11px; }
@@ -2127,7 +2128,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v82'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v83'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3018,7 +3019,7 @@ function renderTab1() {
         </div>
         ${!selectMode ? `
         <div class="tx-actions">
-          <button class="tx-edit" onclick="openEditModal('${t.id}')">✏️</button>
+          <button class="tx-edit" onclick="_iaEditing=false;openEditModal('${t.id}')">✏️</button>
           <button class="tx-del"  onclick="deleteTransaction('${t.id}')">✕</button>
         </div>` : ''}
       </div>`;
@@ -3365,6 +3366,8 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
     '<div class="ia-detail ia-txwrap">' + iaTxListHtml(r.name, txYM, r.avg) + '</div></div>';
 }
 function iaPickMonth(ym) { iaTxMonth = ym; renderTab2(); const el = document.getElementById('iaTx'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+let _iaEditing = false;
+function iaEditTx(id) { _iaEditing = true; openEditModal(id); }
 function iaSetSort(k) { iaTxSort = k; renderTab2(); }
 // 그 달·그 항목의 실제 지출 내역 + 특이 지출 경고
 function iaTxListHtml(name, ym, avgMonth) {
@@ -3394,9 +3397,9 @@ function iaTxListHtml(name, ym, avgMonth) {
   const wd = ['일', '월', '화', '수', '목', '금', '토'];
   const rowHtml = rows.map(x => {
     const d = x.t.date, dow = wd[new Date(d + 'T00:00:00').getDay()];
-    return '<div class="ia-tx' + (x.f.length ? ' warn' : '') + '"><span class="ia-tx-d">' + parseInt(d.slice(8, 10)) + '일(' + dow + ')</span>' +
+    return '<div class="ia-tx clk' + (x.f.length ? ' warn' : '') + '" onclick="iaEditTx(\'' + x.t.id + '\')" title="눌러서 수정"><span class="ia-tx-d">' + parseInt(d.slice(8, 10)) + '일(' + dow + ')</span>' +
       '<span class="ia-tx-m">' + iaEsc(x.t.memo || '(메모 없음)') + (x.f.length ? '<br><span class="ia-tx-f">⚠️ ' + x.f.join(' · ') + '</span>' : '') + '</span>' +
-      '<span class="ia-tx-a">' + x.t.amount.toLocaleString('ko-KR') + '원</span></div>';
+      '<span class="ia-tx-a">' + x.t.amount.toLocaleString('ko-KR') + '원 <small style="color:var(--text2)">✏️</small></span></div>';
   }).join('');
   const diff = avgMonth > 0 ? total - avgMonth : null;
   const sum = '총 <b>' + list.length + '건 · ' + formatKRW(total) + '</b>' + (diff !== null ? ' — 월평균(' + iaMan(avgMonth) + ')보다 <b style="color:' + (diff > 0 ? '#f85149' : '#3fb950') + '">' + iaMan(Math.abs(diff)) + (diff > 0 ? ' 많아요' : ' 적어요') + '</b>' : '');
@@ -4223,10 +4226,12 @@ function saveEdit() {
   const idx  = data.transactions.findIndex(x => x.id === editingId);
   if (idx < 0) return;
 
-  data.transactions[idx] = { ...data.transactions[idx], date, amount, type: editType, category: cat, memo };
+  const keepCat = cat || data.transactions[idx].category;   // 선택지에 없는 옛 항목이면 원래 항목 유지
+  data.transactions[idx] = { ...data.transactions[idx], date, amount, type: editType, category: keepCat, memo };
   saveData(data);
   if (memo) learnBudgetItem(memo, document.getElementById('editGroup').value, cat);
   closeEditModal();
+  if (_iaEditing) { _iaEditing = false; renderAll(); renderTab2(); showToast('✏️ 수정했어요'); return; }
   currentMonth = date.slice(0, 7);
   renderAll();
 }
