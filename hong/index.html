@@ -1457,7 +1457,7 @@
     <div class="card-title">새 내역 추가</div>
     <div class="type-toggle">
       <button class="type-btn active-income" id="btnIncome" onclick="setType('income')">+ 수입</button>
-      <button class="type-btn" id="btnExpense" onclick="setType('expense')">- 지출</button>
+      <button class="type-btn" id="btnExpense" onclick="setType('expense', true)">- 지출</button>
       <button class="type-btn" id="btnSaving" onclick="setType('saving')">↓ 저축</button>
     </div>
     <div class="form-row">
@@ -2138,6 +2138,9 @@
 
 <!-- 하단 탭 -->
 <nav class="bottom-nav">
+  <button id="nav4" onclick="switchTab(4)">
+    <span class="icon">📅</span>연예산
+  </button>
   <button id="nav1" class="active" onclick="switchTab(1)">
     <span class="icon">📋</span>내역
   </button>
@@ -2146,9 +2149,6 @@
   </button>
   <button id="nav3" onclick="switchTab(3)">
     <span class="icon">🍩</span>카테고리
-  </button>
-  <button id="nav4" onclick="switchTab(4)">
-    <span class="icon">📅</span>연예산
   </button>
   <button id="nav5" onclick="switchTab(5)">
     <span class="icon">🏦</span>자산
@@ -2170,7 +2170,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v98'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v99'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2775,18 +2775,22 @@ function init() {
   catMonth = toYM(now);
   analysisMonth = toYM(now);
   document.getElementById('inputDate').value = toLocalYMD(now);
-  setType('expense');
+  setType('expense', true);
   setSyncBtnLabels();
   autoAddSubscriptions(); // 매달 첫 실행 시 구독 자동 등록
   renderAll();
 }
 
-function setType(type) {
+function setType(type, useDefault) {
   currentType = type;
   document.getElementById('btnIncome').className  = 'type-btn' + (type === 'income'  ? ' active-income'  : '');
   document.getElementById('btnExpense').className = 'type-btn' + (type === 'expense' ? ' active-expense' : '');
   document.getElementById('btnSaving').className  = 'type-btn' + (type === 'saving'  ? ' active-saving'  : '');
-  buildGroupSelect(type, 'inputGroup', 'inputCategory');
+  buildGroupSelect(type, 'inputGroup', 'inputCategory', (useDefault && type === 'expense') ? 'variable' : undefined);
+  if (useDefault && type === 'expense') {   // 기본값: 생활비(변동) / 주식비 (없으면 그 그룹의 첫 항목)
+    const sel = document.getElementById('inputCategory');
+    if (sel && [...sel.options].some(o => o.value === '주식비')) sel.value = '주식비';
+  }
 }
 
 function onGroupChange() {

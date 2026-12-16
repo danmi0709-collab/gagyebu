@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v98';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '항목별 자동 조정(많이 쓰면 다음 달 한도 자동으로 줄고 적게 쓰면 늘어남) + 한도 바뀔 때 알림';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v99';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '탭 순서(연예산-내역-분석-카테고리-자산-구독-자금흐름), 입력칸 기본값 생활비(변동)/주식비';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
