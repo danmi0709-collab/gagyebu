@@ -1310,6 +1310,8 @@
   .rc-v { text-align:right; white-space:nowrap; font-weight:700; }
   .rc-fc { grid-column:1/-1; font-size:11px; color:#e2b96b; margin:-2px 0 2px 86px; }
   .rc-more { width:100%; margin-top:6px; padding:7px; border-radius:8px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:12px; cursor:pointer; font-family:inherit; }
+  .rc-un { border-left:3px solid #e2b96b; } .rc-un-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; font-size:12px; flex-wrap:wrap; }
+  .rc-un select { padding:3px 6px; border-radius:8px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:11px; font-family:inherit; }
   .ia-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .ia-row { display:grid; grid-template-columns: 1.3fr 1.6fr 0.9fr 1fr; gap:6px; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card2); cursor:pointer; font-size:12px; }
   .ia-row.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
@@ -2153,7 +2155,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v91'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v92'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2448,13 +2450,14 @@ function buildItemSelect(secKey, itemSelId, selItem) {
         : ['─ 자산탭에 부채를 먼저 추가해주세요 ─'])
     : getItemsForGroup(secKey);
   const sel = document.getElementById(itemSelId);
+  const addOpt = (itemSelId === 'inputCategory' && ['fixed','variable','edu','special','activity'].indexOf(secKey) >= 0) ? '<option value="__new__">➕ 새 항목 추가 (연예산에 같이 넣어요)</option>' : '';
   if (!items.length) {
-    sel.innerHTML = '<option value="">─ 연예산에 항목 추가 후 사용 ─</option>';
+    sel.innerHTML = '<option value="">─ 연예산에 항목 추가 후 사용 ─</option>' + addOpt;
     return;
   }
   sel.innerHTML = items.map(n =>
     `<option value="${n}"${n === selItem ? ' selected' : ''}>${n}</option>`
-  ).join('');
+  ).join('') + addOpt;
 }
 
 // 지출 카테고리 전체 flat 배열 (구형 호환용)
@@ -3230,8 +3233,9 @@ function iaMonthBudget(it, ym, bi) {
   if (it.sec === 'special' && it.months.length) return it.months.indexOf(m) >= 0 ? it.annual : 0;
   if (m < bi.start || m > bi.end) return 0;
   const ov = (loadLimitOv()[bi.year] || {})[it.name];
-  if (ov && ym >= ov.from) return ov.amount;
-  return it.annual / bi.months;
+  const cv = ((loadCarry()[ym] || {})[it.name]) || 0;
+  if (ov && ym >= ov.from) return Math.max(0, ov.amount + cv);
+  return Math.max(0, it.annual / bi.months + cv);
 }
 
 function renderItemAnalysis(nowYM, isCurrentMonth) {
@@ -4055,6 +4059,7 @@ function exportJSON() {
     budgetLearn:  loadBudgetLearn(),
     cashflow:     loadCashflow(),
     limitOverride: loadLimitOv(),
+    carryOver: loadCarry(),
   };
   const json = JSON.stringify(backup, null, 2);
   const today = toLocalYMD(new Date());
@@ -4152,6 +4157,7 @@ function importJSON(e) {
         if (d.budgetLearn && Object.keys(d.budgetLearn || {}).length > 0) saveBudgetLearn(d.budgetLearn);
         if (d.cashflow && Object.keys(d.cashflow.months || {}).length > 0) saveCashflow(d.cashflow);
         if (d.limitOverride && Object.keys(d.limitOverride).length > 0) saveLimitOv(d.limitOverride);
+        if (d.carryOver && Object.keys(d.carryOver).length > 0) saveCarry(d.carryOver);
         renderAll();
         showToast(`✅ ${fileCount}건 불러왔어요!`);
         const btn = document.getElementById('undoRestoreBtn');
@@ -7902,7 +7908,7 @@ const FB_CONFIG = {
 const FB_SYNC_KEYS = [
   'my_budget_data', 'my_tx_order', 'my_annual_budget', 'my_budget_learn',
   'my_subscriptions', 'my_sub_auto_month', 'my_assets', 'my_cashflow',
-  'my_day_notes', 'my_merchant_cats', 'my_nickname', 'my_limit_override'
+  'my_day_notes', 'my_merchant_cats', 'my_nickname', 'my_limit_override', 'my_carry_over'
 ];
 const FB_META_KEY = 'my_syncMeta';              // 키별 "이 기기에서 마지막으로 바꾼/받은 시각"
 const FB_BACKUP_PREFIX = 'my_presync_backup_';  // 처음 연동할 때 덮어쓰이는 이 기기 데이터 보관
@@ -8169,7 +8175,8 @@ function renderRemainCard() {
       if (proj > b * 1.1) fc = '⏩ 이 속도면 월말에 약 ' + iaMan(proj - b) + ' 초과 예상';
     }
     const adj = !!((loadLimitOv()[y] || {})[n]) && it.sec !== 'special' && ym >= loadLimitOv()[y][n].from;
-    rows.push({ n: n, b: b, sp: sp, left: left, ratio: left / b, fc: fc, adj: adj });
+    const adj2 = adj || !!((loadCarry()[ym] || {})[n]);
+    rows.push({ n: n, b: b, sp: sp, left: left, ratio: left / b, fc: fc, adj: adj2 });
   });
   if (!rows.length) { box.innerHTML = ''; return; }
   rows.sort((a, c) => a.ratio - c.ratio);
@@ -8189,6 +8196,124 @@ function renderRemainCard() {
   const f = window.renderTab1;
   if (typeof f === 'function') window.renderTab1 = function () { const r = f.apply(this, arguments); try { renderRemainCard(); } catch (e) {} return r; };
   try { renderRemainCard(); } catch (e) {}
+})();
+</script>
+<script>
+// ============================================================
+// ➕ 새 항목을 연예산에 같이 추가 / 📋 월말 정산(이월)
+// ============================================================
+function addBudgetItem(name, sec, year) {
+  name = (name || '').trim(); if (!name) return false;
+  const all = loadAnnual(), nd = all[year] || (all[year] = {});
+  ['income','fixed','variable','edu','special','activity','saving','debtRepay'].forEach(k => { if (!Array.isArray(nd[k])) nd[k] = []; });
+  const dup = ['fixed','variable','edu','special','activity'].some(k => nd[k].some(r => r.name === name));
+  if (dup) return false;
+  nd[sec].push({ id: String(Date.now()) + Math.floor(Math.random() * 1000), name: name, formula: '' });
+  saveAnnual(all);
+  return true;
+}
+(function () {
+  const f = window.autoFillFromItem;
+  window.autoFillFromItem = function (v) {
+    if (v === '__new__') {
+      const grp = document.getElementById('inputGroup').value;
+      const name = (prompt('새 항목 이름을 적어 주세요.\n(' + currentYear + '년 연예산 "' + ((SEC_OPTIONS_EXPENSE.find(o => o.key === grp) || {}).label || '') + '"에 같이 추가돼요. 금액은 연예산 탭에서 정하세요.)') || '').trim();
+      if (name && addBudgetItem(name, grp, currentYear)) {
+        buildItemSelect(grp, 'inputCategory', name);
+        document.getElementById('inputCategory').value = name;
+        showToast('✅ \'' + name + '\' 항목을 연예산에 추가했어요', '#4285f4');
+        try { updateInputBudgetHint(); } catch (e) {}
+      } else {
+        if (name) showToast('이미 연예산에 있는 이름이에요');
+        buildItemSelect(grp, 'inputCategory');
+      }
+      return;
+    }
+    return f.apply(this, arguments);
+  };
+})();
+
+// ── 연예산에 없는 항목 안내 (문자·캡처 가져오기 등으로 들어온 항목) ──
+function rcUnbudgeted() {
+  const ym = currentMonth, y = parseInt(ym.slice(0, 4)), bi = iaBudgetItems(y), out = {};
+  (loadData().transactions || []).forEach(t => {
+    if (t.type !== 'expense' || (t.date || '').slice(0, 7) !== ym || !t.category || bi.items[t.category]) return;
+    const o = out[t.category] || (out[t.category] = { n: 0, sum: 0 }); o.n++; o.sum += t.amount;
+  });
+  return out;
+}
+function rcAddBudget(i) {
+  const names = Object.keys(rcUnbudgeted()), name = names[i]; if (!name) return;
+  const sec = document.getElementById('rcSec' + i).value;
+  if (addBudgetItem(name, sec, parseInt(currentMonth.slice(0, 4)))) showToast('✅ \'' + name + '\'을(를) 연예산에 추가했어요. 금액은 연예산 탭에서 정하세요', '#4285f4');
+  renderAll(); renderRemainCard();
+}
+function renderUnbudgetedHtml() {
+  const u = rcUnbudgeted(), names = Object.keys(u); if (!names.length) return '';
+  return '<div class="rc rc-un"><div class="rc-h"><span>📎 연예산에 없는 항목 ' + names.length + '개</span><small>이번 달 지출에 있어요</small></div>' +
+    names.map((n, i) => '<div class="rc-un-row"><span><b>' + iaEsc(n) + '</b> <small>' + u[n].n + '건 · ' + iaMan(u[n].sum) + '</small></span>' +
+      '<span><select id="rcSec' + i + '">' + SEC_OPTIONS_EXPENSE.map(o => '<option value="' + o.key + '"' + (o.key === 'variable' ? ' selected' : '') + '>' + o.label + '</option>').join('') + '</select> ' +
+      '<button class="ia-fix-btn" onclick="rcAddBudget(' + i + ')">연예산에 추가</button></span></div>').join('') + '</div>';
+}
+
+// ── 월말 정산: 남은 돈·초과액을 다음 달로 넘길지 고르기 ──
+const CARRY_KEY = 'my_carry_over';   // { 'YYYY-MM(적용되는 달)': { 항목: 넘긴 금액(+이월 / -초과 차감) } }
+function loadCarry() { try { return JSON.parse(localStorage.getItem(CARRY_KEY) || '{}'); } catch (e) { return {}; } }
+function saveCarry(o) { localStorage.setItem(CARRY_KEY, JSON.stringify(o)); }
+let _stlRows = [];
+function rcOpenSettle() {
+  const ym = currentMonth, y = parseInt(ym.slice(0, 4)), bi = iaBudgetItems(y), nxt = iaShift(ym, 1);
+  const spent = {};
+  (loadData().transactions || []).forEach(t => { if (t.type === 'expense' && (t.date || '').slice(0, 7) === ym) spent[t.category] = (spent[t.category] || 0) + t.amount; });
+  const carry = loadCarry()[nxt] || {};
+  _stlRows = [];
+  Object.keys(bi.items).forEach(n => {
+    const it = bi.items[n]; if (it.sec === 'special') return;
+    const base = it.annual / bi.months, m = iaMonthNo(ym);
+    if (m < bi.start || m > bi.end || !(base > 0)) return;
+    const cv = ((loadCarry()[ym] || {})[n]) || 0;       // 이 달에 이미 넘어온 몫 포함해서 계산
+    const left = Math.round(iaMonthBudget(it, ym, bi) - (spent[n] || 0));
+    if (Math.abs(left) < 1000) return;
+    _stlRows.push({ n: n, left: left, cur: carry[n] !== undefined });
+  });
+  _stlRows.sort((a, c) => a.left - c.left);
+  const mNo = parseInt(ym.slice(5)), nNo = parseInt(nxt.slice(5));
+  const rowsHtml = _stlRows.length ? _stlRows.map((r, i) =>
+    '<div class="ia-pf-row" style="grid-template-columns:1fr auto auto;cursor:default"><span><b>' + iaEsc(r.n) + '</b></span>' +
+    '<span style="font-weight:700;color:' + (r.left < 0 ? '#f85149' : '#3fb950') + '">' + (r.left < 0 ? iaMan(-r.left) + ' 초과' : iaMan(r.left) + ' 남음') + '</span>' +
+    '<select id="stl' + i + '" class="ia-pf-secsel"><option value="0">넘기지 않기</option><option value="1"' + (r.cur ? ' selected' : '') + '>' + (r.left < 0 ? nNo + '월 한도에서 빼기' : nNo + '월로 넘기기') + '</option></select></div>').join('')
+    : '<div class="ia-note">정산할 남은 돈·초과액이 없어요.</div>';
+  const bg = document.createElement('div'); bg.className = 'ia-modal-bg'; bg.id = 'stlModal';
+  bg.onclick = e => { if (e.target === bg) rcCloseSettle(); };
+  bg.innerHTML = '<div class="ia-modal"><div class="ia-h">📋 ' + mNo + '월 정산</div>' +
+    '<div class="ia-note" style="margin:0 0 10px">남은 돈은 <b>' + nNo + '월 한도에 더하고</b>, 초과한 돈은 <b>' + nNo + '월 한도에서 빼요</b>. 고르지 않으면 그냥 지나가요. 연예산 숫자는 바뀌지 않아요.</div>' +
+    '<div class="ia-pf-list">' + rowsHtml + '</div>' +
+    '<div class="ia-pf-foot"><button class="ia-pf-cancel" onclick="rcCloseSettle()">닫기</button>' + (_stlRows.length ? '<button class="ia-pf-cancel" onclick="rcSettleAll()">전부 넘기기</button><button class="ia-pf-apply" onclick="rcApplySettle()">적용</button>' : '') + '</div></div>';
+  document.body.appendChild(bg);
+}
+function rcCloseSettle() { const m = document.getElementById('stlModal'); if (m) m.remove(); }
+function rcSettleAll() { _stlRows.forEach((r, i) => { const e = document.getElementById('stl' + i); if (e) e.value = '1'; }); }
+function rcApplySettle() {
+  const nxt = iaShift(currentMonth, 1), o = loadCarry(), cur = o[nxt] || {};
+  let n = 0;
+  _stlRows.forEach((r, i) => { const e = document.getElementById('stl' + i); if (!e) return;
+    if (e.value === '1') { cur[r.n] = r.left; n++; } else delete cur[r.n]; });
+  if (Object.keys(cur).length) o[nxt] = cur; else delete o[nxt];
+  saveCarry(o); rcCloseSettle();
+  showToast('📋 ' + n + '개 항목을 ' + parseInt(nxt.slice(5)) + '월로 넘겼어요', '#4285f4');
+  renderAll(); renderRemainCard();
+}
+(function () {
+  const f = window.renderRemainCard;
+  window.renderRemainCard = function () {
+    f.apply(this, arguments);
+    const box = document.getElementById('remainCard'); if (!box) return;
+    const ym = currentMonth, can = ym <= toYM(new Date());
+    const h = renderUnbudgetedHtml();
+    if (can && box.innerHTML) box.innerHTML = box.innerHTML.replace(/<\/div>$/, '<button class="rc-more" style="margin-top:8px" onclick="rcOpenSettle()">📋 ' + parseInt(ym.slice(5)) + '월 정산 · 남은 돈 다음 달로 넘기기</button></div>');
+    box.innerHTML = h + box.innerHTML;
+  };
+  try { window.renderRemainCard(); } catch (e) {}
 })();
 </script>
 </body>
