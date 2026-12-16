@@ -304,7 +304,7 @@
   .tx-item.drag-over { border-top: 2px solid #e2b96b; }
 
   /* 선택 삭제 */
-  .btn-select-mode {
+  .btn-select-mode { white-space: nowrap; width: auto !important; min-width: 44px;
     background: none; border: 1px solid var(--border);
     color: var(--text2); border-radius: 8px;
     padding: 5px 10px; font-size: 12px; cursor: pointer;
@@ -1205,6 +1205,43 @@
     .cf-row input[type=text] { font-size:12px; padding:6px; }
   }
 
+
+  .pc-left { display: contents; }
+  /* ===== 노트북·PC(넓은 화면) 배치 — 폰 화면은 그대로 ===== */
+  @media (min-width: 900px) {
+    .tab-content { max-width: 1400px; padding: 20px 28px; }
+
+    /* 내역: 왼쪽 입력창, 오른쪽 월 요약+목록 */
+    #tab1.tab-content.active {
+      display: grid; grid-template-columns: 400px 1fr; gap: 0 24px; align-items: start;
+    }
+    #tab1 > .pc-left { display: block; grid-column: 1; grid-row: 1 / span 30; }
+    #tab1 > .pc-left > .nl-card { margin-bottom: 14px; }
+    #tab1 > :not(.pc-left) { grid-column: 2; }
+
+    /* 카테고리: 왼쪽 예산·그룹, 오른쪽 차트·목록 */
+    #tab3.tab-content.active {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; align-items: start;
+    }
+    #tab3 > .month-nav { grid-column: 1 / -1; }
+
+    /* 연예산: 왼쪽 요약 고정, 오른쪽 항목 2열 */
+    #tab4.tab-content.active {
+      display: grid; grid-template-columns: 360px 1fr 1fr; gap: 14px 20px; align-items: start;
+    }
+    #tab4 > .year-nav, #tab4 > #yr-period-picker { grid-column: 1 / -1; margin-bottom: 0; }
+    #tab4 > #yr-flow { grid-column: 1; grid-row: 3; }
+    #tab4 > #yr-summary { grid-column: 1; grid-row: 4 / span 9; position: sticky; top: 12px; }
+    #tab4 > .yr-section { margin-bottom: 0; }
+    #tab4 > #yr-progress, #tab4 > #yr-copy-btn-wrap { grid-column: 2 / -1; }
+
+    /* 자금흐름: 위 요약은 가로 전체, 카드는 2열 */
+    #tab7.tab-content.active {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; align-items: start;
+    }
+    #tab7 > .month-nav, #tab7 > .cf-summary, #tab7 > .card:nth-child(3) { grid-column: 1 / -1; }
+    #tab7 > .card { margin-bottom: 0; }
+  }
 </style>
 </head>
 <body>
@@ -1295,6 +1332,7 @@
 <!-- 탭1: 내역 -->
 <div id="tab1" class="tab-content active">
 
+  <div class="pc-left">
   <!-- 자연어 빠른 입력 -->
   <div class="nl-card">
     <div class="nl-row">
@@ -1343,6 +1381,8 @@
     </button>
   </div>
 
+  </div><!-- /pc-left -->
+
   <!-- 월 선택 + 요약 -->
   <div class="month-nav">
     <button onclick="changeMonth(-1)">‹</button>
@@ -1377,7 +1417,7 @@
 
   <!-- 백업 -->
   <div class="backup-row">
-    <button class="btn-backup" onclick="exportJSON()">📥 데이터 백업</button>
+    <button class="btn-backup" onclick="exportJSON()">📥 데이터 백업<br><span style="font-size:0.72rem;opacity:.8">(연예산 포함)</span></button>
     <button class="btn-backup" onclick="document.getElementById('importFile').click()">📤 데이터 복원</button>
     <input type="file" id="importFile" accept=".json" onchange="importJSON(event)">
   </div>
@@ -2014,7 +2054,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v74'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v75'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
