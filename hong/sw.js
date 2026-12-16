@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v79';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '항목 이름을 바꾸면 이미 입력한 내역·자동 인식도 같이 바꿈 + 옛 이름 내역 합치기 안내';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v80';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '분석 탭: 내년 연예산에 추천 예산 한 번에 채우기 + 되돌리기, 비정기 항목 시기(여러 달) 반영';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {

@@ -1255,6 +1255,24 @@
   /* 🔎 항목별 분석 */
   .ia-orphan { margin-top:8px; padding:8px 10px; border:1px solid #e2b96b; background:rgba(226,185,107,.12); border-radius:10px; font-size:12px; line-height:1.6; }
   .ia-orphan button { margin-left:6px; padding:3px 12px; border-radius:12px; border:1px solid var(--accent); background:var(--accent); color:#fff; font-size:12px; cursor:pointer; font-family:inherit; }
+  .ia-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .ia-fill-btn { flex:1; min-width:200px; padding:10px 14px; border-radius:10px; border:none; background:var(--accent); color:#fff; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .ia-undo-btn { padding:10px 14px; border-radius:10px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:12px; cursor:pointer; font-family:inherit; }
+  .ia-modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:1000; display:flex; align-items:center; justify-content:center; padding:12px; }
+  .ia-modal { background:var(--card); color:var(--text); border-radius:14px; width:100%; max-width:820px; max-height:90vh; overflow:auto; padding:16px; }
+  .ia-pf-list { display:flex; flex-direction:column; gap:6px; }
+  .ia-pf-row { display:grid; grid-template-columns:24px 1.3fr 1.7fr 1.5fr; gap:8px; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card2); font-size:12px; cursor:pointer; }
+  .ia-pf-name b { font-size:13px; } .ia-pf-sec, .ia-pf-new { color:var(--text2); font-size:10px; } .ia-pf-new { color:var(--accent); }
+  .ia-pf-secsel { font-size:11px; padding:2px; border-radius:6px; border:1px solid var(--border); background:var(--card); color:var(--text); }
+  .ia-pf-old { color:var(--text2); font-size:11px; line-height:1.5; }
+  .ia-pf-edit { display:flex; align-items:center; gap:6px; }
+  .ia-pf-in { width:90px; padding:5px 8px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:13px; font-family:inherit; }
+  .ia-pf-amt { font-size:11px; color:var(--text2); white-space:nowrap; }
+  .ia-pf-foot { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; position:sticky; bottom:0; background:var(--card); padding-top:8px; }
+  .ia-pf-cancel { padding:10px 18px; border-radius:10px; border:1px solid var(--border); background:var(--card2); color:var(--text); cursor:pointer; font-family:inherit; }
+  .ia-pf-apply { padding:10px 22px; border-radius:10px; border:none; background:var(--accent); color:#fff; font-weight:700; cursor:pointer; font-family:inherit; }
+  .ia-pf-apply:disabled { opacity:.4; cursor:default; }
+  @media (max-width: 600px) { .ia-pf-row { grid-template-columns:24px 1fr; } .ia-pf-old, .ia-pf-edit { grid-column:2; } }
   .ia-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .ia-row { display:grid; grid-template-columns: 1.3fr 1.6fr 0.9fr 1fr; gap:6px; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card2); cursor:pointer; font-size:12px; }
   .ia-row.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
@@ -2094,7 +2112,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v79'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v80'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3137,6 +3155,7 @@ function changeAnalysisMonth(delta) {
 // ============================================================
 let analysisItemName = null;   // 자세히 볼 항목
 let _iaNames = [];
+let _iaState = null;   // 마지막으로 그린 항목별 분석 (추천 예산 채우기에서 씀)
 const IA_SECS = [['fixed','고정'],['variable','변동'],['edu','교육'],['special','비정기'],['activity','활동']];
 
 function iaShift(ym, delta) { const [y, m] = ym.split('-').map(Number); return toYM(new Date(y, m - 1 + delta, 1)); }
@@ -3150,9 +3169,12 @@ function iaBudgetItems(year) {
   const items = {};
   IA_SECS.forEach(([sec, grp]) => (yd[sec] || []).forEach(r => {
     if (!r.name) return;
-    const o = items[r.name] || (items[r.name] = { name: r.name, group: grp, sec: sec, annual: 0, month: null });
+    const o = items[r.name] || (items[r.name] = { name: r.name, group: grp, sec: sec, annual: 0, months: [] });
     o.annual += evalFormula(r.formula);
-    if (sec === 'special' && r.month) o.month = parseInt(r.month);
+    if (sec === 'special') {
+      const ms = Array.isArray(r.months) ? r.months : (r.month ? [parseInt(r.month)] : []);
+      ms.forEach(m => { if (o.months.indexOf(m) < 0) o.months.push(m); });
+    }
   }));
   return { items: items, start: start, end: end, months: end - start + 1 };
 }
@@ -3160,7 +3182,7 @@ function iaBudgetItems(year) {
 function iaMonthBudget(it, ym, bi) {
   if (!it) return 0;
   const m = iaMonthNo(ym);
-  if (it.sec === 'special' && it.month) return m === it.month ? it.annual : 0;
+  if (it.sec === 'special' && it.months.length) return it.months.indexOf(m) >= 0 ? it.annual : 0;
   if (m < bi.start || m > bi.end) return 0;
   return it.annual / bi.months;
 }
@@ -3200,11 +3222,15 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
     const avg3 = last3.reduce((a, ym) => a + sum(ym), 0) / last3.length;
     const monthBudget = iaMonthBudget(it, nowYM, bi);
     const recMan = Math.round(avg / 10000);                 // 내년 추천 월 예산 (만원 단위 반올림)
-    return { name: name, it: it, sp: sp, cur: cur, avg: avg, avg3: avg3, monthBudget: monthBudget, recMan: recMan };
+    const isSp = !!(it && it.sec === 'special');            // 비정기는 월 환산 없이 1년 합계로 추천
+    const recAnnualMan = isSp ? Math.round(avg * 12 / 10000) : recMan * 12;
+    const recFormula = recAnnualMan > 0 ? (isSp ? recAnnualMan + '만' : recMan + '만*12') : '';
+    return { name: name, it: it, sp: sp, cur: cur, avg: avg, avg3: avg3, monthBudget: monthBudget, recMan: recMan, isSp: isSp, recAnnualMan: recAnnualMan, recFormula: recFormula };
   }).filter(r => r.avg > 0 || r.cur > 0 || (r.it && r.it.annual > 0))
     .sort((a, b) => (b.avg + b.cur) - (a.avg + a.cur));
   if (!rows.length) return '';
   _iaNames = rows.map(r => r.name);
+  _iaState = { rows: rows, ay: ay, nAvg: nAvg };
   let sel = rows.find(r => r.name === analysisItemName) || rows[0];
 
   // 연예산에 없는 옛 이름(이름 바꾸기 전 내역·학습 기록)을 찾아서 비슷한 새 이름과 짝지음
@@ -3233,7 +3259,7 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
       '<div class="ia-name"><b>' + r.name + '</b><span class="ia-grp">' + g + '</span></div>' +
       '<div class="ia-cell"><span class="ia-k">이번 달</span><span style="color:' + col + '">' + iaMan(r.cur) + (r.monthBudget > 0 ? ' / ' + iaMan(r.monthBudget) : '') + (pct !== null ? ' (' + pct + '%)' : '') + '</span></div>' +
       '<div class="ia-cell"><span class="ia-k">월평균</span><span>' + iaMan(r.avg) + '</span></div>' +
-      '<div class="ia-cell"><span class="ia-k">내년 추천</span><span>월 ' + (r.recMan > 0 ? r.recMan + '만' : '-') + '</span></div>' +
+      '<div class="ia-cell"><span class="ia-k">내년 추천</span><span>' + (r.recAnnualMan > 0 ? (r.isSp ? '연 ' + r.recAnnualMan + '만' : '월 ' + r.recMan + '만') : '월 -') + '</span></div>' +
       '</div>';
   }).join('');
 
@@ -3258,7 +3284,7 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
   let q2;
   if (it && it.annual > 0) {
     const diff = r.monthBudget - r.cur;
-    q2 = '연예산 <b>' + formatKRW(it.annual) + '</b>' + (it.sec === 'special' && it.month ? ' (' + it.month + '월에 쓰는 비정기 항목)' : ' → 한 달 <b>' + formatKRW(Math.round(r.monthBudget)) + '</b>') + '<br>' +
+    q2 = '연예산 <b>' + formatKRW(it.annual) + '</b>' + (it.sec === 'special' && it.months.length ? ' (' + it.months.slice().sort(function (a, b) { return a - b; }).join('·') + '월에 쓰는 비정기 항목)' : ' → 한 달 <b>' + formatKRW(Math.round(r.monthBudget)) + '</b>') + '<br>' +
       (isCurrentMonth ? '이번 달 지금까지 ' : getMonthLabel(nowYM) + ' ') + '<b>' + formatKRW(r.cur) + '</b> 썼어요 → ' +
       (r.monthBudget > 0 ? (diff >= 0 ? '<b style="color:#3fb950">' + formatKRW(Math.round(diff)) + ' 남았어요</b> (' + Math.round(r.cur / r.monthBudget * 100) + '%)' : '<b style="color:#f85149">' + formatKRW(Math.round(-diff)) + ' 넘었어요</b> (' + Math.round(r.cur / r.monthBudget * 100) + '%)') : '이 달은 예산이 없는 달이에요');
     if (isCurrentMonth && diff > 0) {
@@ -3275,8 +3301,8 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
     const am = iaMonthNo(nowYM);
     let ytd = 0; for (let m = bi.start; m <= Math.min(am, bi.end); m++) ytd += r.sp[ay + '-' + String(m).padStart(2, '0')] || 0;
     const remain = it.annual - ytd;
-    if (it.sec === 'special' && it.month) {
-      q3 = '비정기 항목이라 ' + it.month + '월에 한 번에 써요. 연예산 ' + formatKRW(it.annual) + ' 중 올해 ' + formatKRW(ytd) + ' 썼고 <b>' + formatKRW(Math.round(remain)) + '</b> 남았어요.';
+    if (it.sec === 'special' && it.months.length) {
+      q3 = '비정기 항목이라 ' + it.months.slice().sort(function (a, b) { return a - b; }).join('·') + '월에 써요. 연예산 ' + formatKRW(it.annual) + ' 중 올해 ' + formatKRW(ytd) + ' 썼고 <b>' + formatKRW(Math.round(remain)) + '</b> 남았어요.';
     } else {
       const leftMonths = am < bi.start ? bi.months : Math.max(0, bi.end - am);
       if (leftMonths <= 0) q3 = ay + '년 예산 기간이 끝났어요 (연예산 ' + formatKRW(it.annual) + ' 중 ' + formatKRW(ytd) + ' 사용).<br><span style="color:var(--text2)">다음 해 예산은 아래 ④번을 보세요.</span>';
@@ -3295,18 +3321,20 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
   let q4;
   if (r.avg <= 0) q4 = '아직 이 항목 지출 기록이 없어서 추천할 수 없어요.';
   else {
-    const annualRec = r.recMan * 10000 * 12;
+    const annualRec = r.recAnnualMan * 10000;
     const trend = r.avg3 > r.avg * 1.15 ? '<br>⚠️ 최근 3개월 평균은 <b>' + formatKRW(Math.round(r.avg3)) + '</b>으로 더 높아요. 요즘 씀씀이가 계속된다면 월 ' + Math.round(r.avg3 / 10000) + '만 정도로 잡는 게 안전해요.'
       : r.avg3 < r.avg * 0.85 ? '<br>👍 최근 3개월 평균은 <b>' + formatKRW(Math.round(r.avg3)) + '</b>으로 줄었어요. 이 추세면 월 ' + Math.round(r.avg3 / 10000) + '만도 가능해요.' : '';
     const few = nAvg < 3 ? '<br>⚠️ 기록이 <b>' + nAvg + '개월</b>뿐이라 참고만 하세요. 3개월 이상 쌓이면 더 정확해져요.' : '';
     const cmp = it && it.annual > 0 ? '<br>올해 연예산(' + formatKRW(it.annual) + ')보다 <b>' + (annualRec >= it.annual ? formatKRW(annualRec - it.annual) + ' 많아요' : formatKRW(it.annual - annualRec) + ' 적어요') + '</b>.' : '';
-    q4 = '최근 ' + nAvg + '개월 월평균 <b>' + formatKRW(Math.round(r.avg)) + '</b> 기준으로<br>' + (ay + 1) + '년 <b style="font-size:1.05em">' + r.name + ' 월 ' + formatKRW(r.recMan * 10000) + ' (연 ' + formatKRW(annualRec) + ')</b>이 적당해 보여요.' + cmp + trend + few +
-      '<br><span style="color:var(--text2)">연예산 칸에 쓸 식: <b>' + r.recMan + '만*12</b></span>';
+    q4 = '최근 ' + nAvg + '개월 월평균 <b>' + formatKRW(Math.round(r.avg)) + '</b> 기준으로<br>' + (ay + 1) + '년 <b style="font-size:1.05em">' + r.name + (r.isSp ? ' 연 ' + formatKRW(annualRec) : ' 월 ' + formatKRW(r.recMan * 10000) + ' (연 ' + formatKRW(annualRec) + ')') + '</b>이 적당해 보여요.' + cmp + trend + few +
+      '<br><span style="color:var(--text2)">연예산 칸에 쓸 식: <b>' + r.recFormula + '</b></span>';
   }
 
   return '<div class="analysis-card">' +
     '<div class="analysis-card-title">🔎 항목별 분석 <span style="font-weight:400;font-size:11px;color:var(--text2)">항목을 누르면 아래에 자세히 나와요</span></div>' +
     orphHtml +
+    '<div class="ia-actions"><button class="ia-fill-btn" onclick="iaOpenPrefill()">📥 ' + (ay + 1) + '년 연예산에 추천 예산 한 번에 채우기</button>' +
+      (localStorage.getItem(IA_BACKUP_KEY) ? '<button class="ia-undo-btn" onclick="iaUndoPrefill()">↩ 방금 채운 것 되돌리기</button>' : '') + '</div>' +
     '<div class="ia-list">' + listHtml + '</div>' +
     '<div class="ia-detail">' +
       '<div class="ia-h">' + r.name + ' 한눈에 보기</div>' +
@@ -3318,6 +3346,106 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
     '</div></div>';
 }
 function selectAnalysisItem(i) { analysisItemName = _iaNames[i]; renderTab2(); }
+// ============================================================
+// 📥 내년 연예산에 추천 예산 한 번에 채우기
+// ============================================================
+const IA_BACKUP_KEY = 'my_annual_prefill_backup';
+const IA_ALL_SECS = ['income', 'fixed', 'variable', 'edu', 'special', 'activity', 'saving', 'debtRepay'];
+function iaEsc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+function iaOpenPrefill() {
+  const st = _iaState;
+  if (!st || !st.rows.length) { showToast('추천할 지출 기록이 아직 없어요'); return; }
+  const ny = st.ay + 1;
+  const nd = loadAnnual()[ny] || {};
+  const cand = [];
+  st.rows.forEach(r => {
+    if (!(r.recAnnualMan > 0)) return;
+    let sec = null, row = null;
+    for (let k = 0; k < IA_SECS.length; k++) { const f = (nd[IA_SECS[k][0]] || []).find(x => x.name === r.name); if (f) { sec = IA_SECS[k][0]; row = f; break; } }
+    const curAmt = row ? evalFormula(row.formula) : 0;
+    cand.push({ name: r.name, sec: sec || (r.it ? r.it.sec : 'variable'), known: !!(row || r.it), thisYear: r.it ? r.it.annual : 0,
+      cur: row ? row.formula : '', curAmt: curAmt, formula: r.recFormula, months: r.it && r.it.months ? r.it.months.slice() : [], checked: curAmt <= 0 });
+  });
+  if (!cand.length) { showToast('추천할 항목이 없어요'); return; }
+  window._iaPrefill = { year: ny, cand: cand };
+  const secName = {}; IA_SECS.forEach(x => secName[x[0]] = x[1]);
+  const rowsHtml = cand.map((c, i) => {
+    const secSel = c.known ? '<small class="ia-pf-sec">' + secName[c.sec] + '</small>'
+      : '<select id="iaPfS' + i + '" class="ia-pf-secsel">' + IA_SECS.map(x => '<option value="' + x[0] + '"' + (x[0] === 'variable' ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>';
+    return '<label class="ia-pf-row">' +
+      '<input type="checkbox" id="iaPfC' + i + '"' + (c.checked ? ' checked' : '') + ' onchange="iaPfCount()">' +
+      '<span class="ia-pf-name"><b>' + iaEsc(c.name) + '</b> ' + secSel + (c.known ? '' : ' <small class="ia-pf-new">새 항목</small>') + '</span>' +
+      '<span class="ia-pf-old">올해 ' + (c.thisYear > 0 ? iaMan(c.thisYear) : '없음') + ' · ' + ny + '년 현재 ' + (c.curAmt > 0 ? '<b>' + iaEsc(c.cur) + '</b> (' + iaMan(c.curAmt) + ')' : '없음') + '</span>' +
+      '<span class="ia-pf-edit"><input class="ia-pf-in" id="iaPfF' + i + '" value="' + iaEsc(c.formula) + '" oninput="iaPfCalc(' + i + ')"><span class="ia-pf-amt" id="iaPfA' + i + '">= ' + formatKRW(evalFormula(c.formula)) + '</span></span>' +
+      '</label>';
+  }).join('');
+  const bg = document.createElement('div');
+  bg.className = 'ia-modal-bg'; bg.id = 'iaModal';
+  bg.onclick = function (e) { if (e.target === bg) iaClosePrefill(); };
+  bg.innerHTML = '<div class="ia-modal">' +
+    '<div class="ia-h">📥 ' + ny + '년 연예산에 추천 예산 채우기</div>' +
+    '<div class="ia-note" style="margin:0 0 10px">지금까지 지출(최근 ' + st.nAvg + '개월 월평균 ×12)로 계산한 추천이에요. <b>체크한 항목만</b> 들어가고, 금액은 직접 고칠 수 있어요.<br>' + ny + '년에 <b>이미 값이 있는 항목은 체크가 꺼져</b> 있어요. 체크하면 그 값을 덮어써요.</div>' +
+    '<div class="ia-pf-list">' + rowsHtml + '</div>' +
+    '<div class="ia-pf-foot"><button class="ia-pf-cancel" onclick="iaClosePrefill()">취소</button><button class="ia-pf-apply" id="iaPfApply" onclick="iaApplyPrefill()">채우기</button></div></div>';
+  document.body.appendChild(bg);
+  iaPfCount();
+}
+function iaClosePrefill() { const m = document.getElementById('iaModal'); if (m) m.remove(); }
+function iaPfCalc(i) {
+  const el = document.getElementById('iaPfF' + i), out = document.getElementById('iaPfA' + i);
+  if (el && out) out.textContent = '= ' + formatKRW(evalFormula(el.value));
+}
+function iaPfCount() {
+  const pf = window._iaPrefill; if (!pf) return;
+  let n = 0; pf.cand.forEach((c, i) => { const cb = document.getElementById('iaPfC' + i); if (cb && cb.checked) n++; });
+  const b = document.getElementById('iaPfApply'); if (b) { b.textContent = n + '개 채우기'; b.disabled = n === 0; }
+}
+function iaApplyPrefill() {
+  const pf = window._iaPrefill; if (!pf) return;
+  const chosen = [];
+  pf.cand.forEach((c, i) => {
+    const cb = document.getElementById('iaPfC' + i); if (!cb || !cb.checked) return;
+    const f = (document.getElementById('iaPfF' + i).value || '').trim();
+    if (!f || !evalFormula(f)) return;
+    const sel = document.getElementById('iaPfS' + i);
+    chosen.push({ c: c, f: f, sec: sel ? sel.value : c.sec });
+  });
+  if (!chosen.length) { showToast('금액이 있는 체크 항목이 없어요'); return; }
+  const all = loadAnnual();
+  // 되돌릴 수 있게: 그 해 연예산만 따로 보관
+  localStorage.setItem(IA_BACKUP_KEY, JSON.stringify({ year: pf.year, before: all[pf.year] || null }));
+  const nd = all[pf.year] || (all[pf.year] = {});
+  IA_ALL_SECS.forEach(k => { if (!Array.isArray(nd[k])) nd[k] = []; });
+  let added = 0, changed = 0;
+  chosen.forEach((x, i) => {
+    let row = null, sec = x.sec;
+    for (let k = 0; k < IA_SECS.length; k++) { const f = nd[IA_SECS[k][0]].find(r => r.name === x.c.name); if (f) { row = f; sec = IA_SECS[k][0]; break; } }
+    if (row) { row.formula = x.f; changed++; }
+    else {
+      const nr = { id: String(Date.now() + i), name: x.c.name, formula: x.f };
+      if (sec === 'special') nr.months = x.c.months.slice();
+      nd[sec].push(nr); added++;
+    }
+  });
+  saveAnnual(all);
+  iaClosePrefill();
+  showToast('✅ ' + pf.year + '년 연예산에 ' + added + '개 추가 · ' + changed + '개 바꿨어요', '#4285f4');
+  renderTab2();
+  if (confirm(pf.year + '년 연예산 탭에서 바로 확인해 볼까요?')) { currentYear = pf.year; switchTab(4); }
+}
+function iaUndoPrefill() {
+  let b = null; try { b = JSON.parse(localStorage.getItem(IA_BACKUP_KEY) || 'null'); } catch (e) {}
+  if (!b) { showToast('되돌릴 내용이 없어요'); return; }
+  if (!confirm(b.year + '년 연예산을 채우기 전 상태로 되돌릴까요?\n(채운 뒤에 고친 내용도 함께 사라져요)')) return;
+  const all = loadAnnual();
+  if (b.before) all[b.year] = b.before; else delete all[b.year];
+  saveAnnual(all);
+  localStorage.removeItem(IA_BACKUP_KEY);
+  showToast('↩ ' + b.year + '년 연예산을 되돌렸어요', '#4285f4');
+  renderTab2();
+}
+
 let _iaOrphans = [];
 function iaMergeOrphan(i) {
   const o = _iaOrphans[i]; if (!o) return;
