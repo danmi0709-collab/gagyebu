@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v84';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '분석 탭: 지출 내역 줄마다 ✕ 삭제 버튼(중복 입력 정리)';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v85';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '수정창: 연예산에 없는 옛 항목이 엄마실비 등으로 바뀌어 저장되던 문제 수정';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
