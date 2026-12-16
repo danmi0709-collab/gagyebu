@@ -620,6 +620,9 @@
   .yr-summary-highlight .label { font-size: 12px; color: var(--text2); }
   .yr-summary-highlight .val   { font-size: 16px; font-weight: 700; color: var(--accent); }
   .yr-formula-hint { font-size: 10px; color: var(--text2); margin-bottom: 6px; }
+  .yr-item-row.has-auto { grid-template-columns: auto 1fr 1fr auto auto; } .yr-col-head.has-auto { grid-template-columns: 18px 1fr 1fr auto; }
+  .yr-au-chk { width:17px; height:17px; accent-color:var(--accent); cursor:pointer; margin:0; }
+  .yr-auto-note { font-size:12px; line-height:1.7; color:var(--text2); background:var(--card2); border-radius:10px; padding:8px 12px; margin:0 0 10px; }
   .yr-payday-row { grid-column:1/-1; font-size:11px; color:var(--text2); margin:-2px 0 6px; } .yr-payday-row small { color:var(--text2); }
   .yr-calc-hint { font-size: 11px; color: var(--accent); margin: -3px 0 5px; grid-column: 1 / -1; min-height: 15px; }
   .yr-bar-bg { background: var(--card2); border-radius: 4px; height: 6px; overflow: hidden; margin: 4px 0; }
@@ -1236,7 +1239,7 @@
     #tab4.tab-content.active {
       display: grid; grid-template-columns: 360px 1fr 1fr; gap: 14px 20px; align-items: start;
     }
-    #tab4 > .year-nav, #tab4 > #yr-period-picker { grid-column: 1 / -1; margin-bottom: 0; }
+    #tab4 > .year-nav, #tab4 > #yr-period-picker, #tab4 > .yr-auto-note { grid-column: 1 / -1; margin-bottom: 0; }
     #tab4 > #yr-flow { grid-column: 1; grid-row: 3; }
     #tab4 > #yr-summary { grid-column: 1; grid-row: 4 / span 9; position: sticky; top: 12px; }
     #tab4 > .yr-section { margin-bottom: 0; }
@@ -1935,6 +1938,7 @@
 
   <!-- 예산 기간 피커 -->
   <div id="yr-period-picker"></div>
+  <div class="yr-auto-note">🔄 <b>자동 조정</b>: 항목 앞 칸을 체크하면, 많이 쓴 달 다음엔 한도가 줄고 적게 쓰면 늘어요. 연예산 숫자는 그대로예요. (변동·교육·활동지출 항목)</div>
 
   <!-- 돈 흐름표 (수입 → 지출/저축 비율 자동 계산) -->
   <div id="yr-flow"></div>
@@ -1977,8 +1981,8 @@
       <span style="color:#3fb950;font-weight:700">🟢 생활비(변동)</span>
       <button class="yr-add-btn" onclick="addYrRow('variable')">+ 항목 추가</button>
     </div>
-    <div class="yr-col-head">
-      <span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
+    <div class="yr-col-head has-auto">
+      <span title="자동 조정">🔄</span><span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
     </div>
     <div id="yr-variable-list"></div>
     <div class="yr-total-row">
@@ -1993,8 +1997,8 @@
       <span style="color:#e2b96b;font-weight:700">🟡 교육지출</span>
       <button class="yr-add-btn" onclick="addYrRow('edu')">+ 항목 추가</button>
     </div>
-    <div class="yr-col-head">
-      <span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
+    <div class="yr-col-head has-auto">
+      <span title="자동 조정">🔄</span><span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
     </div>
     <div id="yr-edu-list"></div>
     <div class="yr-total-row">
@@ -2025,8 +2029,8 @@
       <span style="color:#ff9e64;font-weight:700">🟠 활동지출(개인용돈)</span>
       <button class="yr-add-btn" onclick="addYrRow('activity')">+ 항목 추가</button>
     </div>
-    <div class="yr-col-head">
-      <span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
+    <div class="yr-col-head has-auto">
+      <span title="자동 조정">🔄</span><span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
     </div>
     <div id="yr-activity-list"></div>
     <div class="yr-total-row">
@@ -2170,7 +2174,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v99'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v100'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -6473,7 +6477,8 @@ function renderYrRows(rows, section) {
     // 저장된 값이 순수 숫자면 콤마 포함 표시
     const displayFormula = /^[\d,]+$/.test(row.formula) ? fmtN(parseInt(row.formula.replace(/,/g,''))) : row.formula;
     return `
-    <div class="yr-item-row${isSpecial ? ' special' : ''}">
+    <div class="yr-item-row${isSpecial ? ' special' : ''}${['variable','edu','activity'].indexOf(section) >= 0 ? ' has-auto' : ''}">
+      ${['variable','edu','activity'].indexOf(section) >= 0 ? `<input type="checkbox" class="yr-au-chk" id="yr-au-${row.id}" title="🔄 자동 조정" ${row.autoAdj ? 'checked' : ''} onchange="saveYrRow('${section}','${row.id}')">` : ''}
       <input class="yr-name-input" id="yr-n-${row.id}" value="${row.name}"
         placeholder="항목명" onchange="saveYrRow('${section}','${row.id}')">
       <input class="yr-formula-input" id="yr-f-${row.id}" value="${displayFormula}"
@@ -6486,7 +6491,6 @@ function renderYrRows(rows, section) {
       <span class="yr-result">${amt ? formatKRW(amt) : '-'}</span>`}
       <button class="yr-del-btn" onclick="delYrRow('${section}','${row.id}')">✕</button>
       ${hint ? `<div id="yr-h-${row.id}" class="yr-calc-hint">${hint}</div>` : `<div id="yr-h-${row.id}" class="yr-calc-hint"></div>`}
-      ${['variable','edu','activity'].indexOf(section) >= 0 ? `<div class="yr-payday-row"><label style="cursor:pointer"><input type="checkbox" id="yr-au-${row.id}" ${row.autoAdj ? 'checked' : ''} onchange="saveYrRow('${section}','${row.id}')"> 🔄 자동 조정</label> <small>(많이 쓰면 다음 달 한도가 줄고, 적게 쓰면 늘어요. 연예산 숫자는 그대로예요)</small></div>` : ''}
       ${section === 'fixed' ? `<div class="yr-payday-row">📅 결제일 <select id="yr-pd-${row.id}" class="yr-month-select" onchange="saveYrRow('${section}','${row.id}')">
         <option value="">-모름-</option>${[...Array(31)].map((_,i)=>`<option value="${i+1}" ${row.payDay==i+1?'selected':''}>매달 ${i+1}일</option>`).join('')}
       </select> <small>(정하면 결제일이 지난 고정비만 미체크로 알려줘요)</small></div>` : ''}
