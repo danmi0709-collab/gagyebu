@@ -1273,6 +1273,17 @@
   .ia-pf-apply { padding:10px 22px; border-radius:10px; border:none; background:var(--accent); color:#fff; font-weight:700; cursor:pointer; font-family:inherit; }
   .ia-pf-apply:disabled { opacity:.4; cursor:default; }
   @media (max-width: 600px) { .ia-pf-row { grid-template-columns:24px 1fr; } .ia-pf-old, .ia-pf-edit { grid-column:2; } }
+  .ia-bar-row.clk { cursor:pointer; border-radius:6px; } .ia-bar-row.clk:hover { background:var(--card2); }
+  .ia-bar-row.pick { background:var(--card2); box-shadow:0 0 0 1px var(--accent) inset; }
+  .ia-txwrap { grid-template-columns:1fr !important; }
+  .ia-sortbar { font-size:11px; color:var(--text2); margin-bottom:6px; display:flex; gap:6px; align-items:center; }
+  .ia-sortbar button { padding:3px 10px; border-radius:12px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:11px; cursor:pointer; font-family:inherit; }
+  .ia-sortbar button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .ia-txlist { display:flex; flex-direction:column; gap:4px; }
+  .ia-tx { display:grid; grid-template-columns:62px 1fr auto; gap:8px; align-items:start; padding:7px 10px; border-radius:8px; background:var(--card2); font-size:12px; }
+  .ia-tx.warn { border-left:3px solid #f85149; background:rgba(248,81,73,.08); }
+  .ia-tx-d { color:var(--text2); } .ia-tx-a { font-weight:700; white-space:nowrap; }
+  .ia-tx-f { color:#f85149; font-size:11px; }
   .ia-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .ia-row { display:grid; grid-template-columns: 1.3fr 1.6fr 0.9fr 1fr; gap:6px; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card2); cursor:pointer; font-size:12px; }
   .ia-row.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
@@ -2112,7 +2123,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v80'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v81'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3155,6 +3166,7 @@ function changeAnalysisMonth(delta) {
 // ============================================================
 let analysisItemName = null;   // 자세히 볼 항목
 let _iaNames = [];
+let iaTxMonth = null, iaTxFor = null, iaTxSort = 'date';   // 지출 내역으로 볼 달 / 기준월 / 정렬
 let _iaState = null;   // 마지막으로 그린 항목별 분석 (추천 예산 채우기에서 씀)
 const IA_SECS = [['fixed','고정'],['variable','변동'],['edu','교육'],['special','비정기'],['activity','활동']];
 
@@ -3268,10 +3280,12 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
   const monthsShown = []; for (let i = 11; i >= 0; i--) { const ym = iaShift(nowYM, -i); if (!firstYM || ym >= firstYM) monthsShown.push(ym); }
   const maxV = Math.max.apply(null, monthsShown.map(ym => Math.max(r.sp[ym] || 0, iaMonthBudget(it, ym, biOf(parseInt(ym)))))
     .concat([1]));
+  if (iaTxFor !== nowYM) { iaTxFor = nowYM; iaTxMonth = nowYM; }
+  const txYM = iaTxMonth || nowYM;
   const barsHtml = monthsShown.map(ym => {
     const v = r.sp[ym] || 0, b = iaMonthBudget(it, ym, biOf(parseInt(ym)));
     const over = b > 0 && v > b;
-    return '<div class="ia-bar-row"><span class="ia-bar-m">' + parseInt(ym.split('-')[1]) + '월</span>' +
+    return '<div class="ia-bar-row clk' + (ym === txYM ? ' pick' : '') + '" onclick="iaPickMonth(\'' + ym + '\')"><span class="ia-bar-m">' + parseInt(ym.split('-')[1]) + '월</span>' +
       '<div class="ia-bar-bg"><div class="ia-bar" style="width:' + Math.round(v / maxV * 100) + '%;background:' + (over ? '#f85149' : 'var(--accent)') + '"></div>' +
       (b > 0 ? '<div class="ia-bar-budget" style="left:' + Math.min(99, Math.round(b / maxV * 100)) + '%"></div>' : '') + '</div>' +
       '<span class="ia-bar-v">' + iaMan(v) + (ym === nowYM && isCurrentMonth ? ' <small>(진행중)</small>' : '') + '</span></div>';
@@ -3339,11 +3353,52 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
     '<div class="ia-detail">' +
       '<div class="ia-h">' + r.name + ' 한눈에 보기</div>' +
       '<div class="ia-sec"><div class="ia-t">① 매달 얼마나 쓰나요?</div>' + barsHtml +
-        '<div class="ia-note">막대 위 가는 선 = 월 예산 · 빨간 막대 = 예산 초과<br>' + nAvg + '개월 평균 <b>' + formatKRW(Math.round(r.avg)) + '</b> · 가장 많은 달 ' + iaMonthNo(maxM.ym) + '월 ' + formatKRW(maxM.v) + ' · 가장 적은 달 ' + iaMonthNo(minM.ym) + '월 ' + formatKRW(minM.v) + '</div></div>' +
+        '<div class="ia-note">막대 위 가는 선 = 월 예산 · 빨간 막대 = 예산 초과 · <b>달을 누르면 아래에 그 달 지출 내역이 나와요</b><br>' + nAvg + '개월 평균 <b>' + formatKRW(Math.round(r.avg)) + '</b> · 가장 많은 달 ' + iaMonthNo(maxM.ym) + '월 ' + formatKRW(maxM.v) + ' · 가장 적은 달 ' + iaMonthNo(minM.ym) + '월 ' + formatKRW(minM.v) + '</div></div>' +
       '<div class="ia-sec"><div class="ia-t">② ' + (isCurrentMonth ? '이번 달' : getMonthLabel(nowYM)) + '은 연예산에 비해 어때요?</div><div class="ia-text">' + q2 + '</div></div>' +
       '<div class="ia-sec"><div class="ia-t">③ 연예산대로라면 다음 달부터 얼마씩 써야 해요?</div><div class="ia-text">' + q3 + '</div></div>' +
       '<div class="ia-sec"><div class="ia-t">④ 내년(' + (ay + 1) + '년) 예산은 얼마가 적당해요?</div><div class="ia-text">' + q4 + '</div></div>' +
-    '</div></div>';
+    '</div>' +
+    '<div class="ia-detail ia-txwrap">' + iaTxListHtml(r.name, txYM, r.avg) + '</div></div>';
+}
+function iaPickMonth(ym) { iaTxMonth = ym; renderTab2(); const el = document.getElementById('iaTx'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+function iaSetSort(k) { iaTxSort = k; renderTab2(); }
+// 그 달·그 항목의 실제 지출 내역 + 특이 지출 경고
+function iaTxListHtml(name, ym, avgMonth) {
+  const all = (loadData().transactions || []).filter(t => t.type === 'expense' && t.category === name);
+  const list = all.filter(t => (t.date || '').slice(0, 7) === ym);
+  const label = parseInt(ym.split('-')[1]) + '월';
+  const head = '<div class="ia-h" id="iaTx">📋 ' + iaEsc(name) + ' · ' + label + ' 지출 내역</div>';
+  if (!list.length) return head + '<div class="ia-note">이 달에는 ' + iaEsc(name) + ' 지출 기록이 없어요.</div>';
+  const total = list.reduce((a, t) => a + t.amount, 0);
+  // 평소 기준: 다른 달 건당 금액의 가운데 값
+  const others = all.filter(t => (t.date || '').slice(0, 7) !== ym).map(t => t.amount).sort((a, b) => a - b);
+  const median = others.length >= 5 ? others[Math.floor(others.length / 2)] : 0;
+  const seenMemo = {}; all.forEach(t => { if ((t.date || '').slice(0, 7) !== ym && t.memo) seenMemo[t.memo] = true; });
+  const dupKey = t => t.date + '|' + t.amount + '|' + (t.memo || '');
+  const dupCnt = {}; list.forEach(t => dupCnt[dupKey(t)] = (dupCnt[dupKey(t)] || 0) + 1);
+  let warnN = 0;
+  const rows = list.map(t => {
+    const f = [];
+    if (median && t.amount >= 50000 && t.amount >= median * 3) f.push('평소(보통 ' + iaMan(median) + ')보다 커요');
+    if (list.length >= 3 && t.amount >= total * 0.4 && t.amount >= 50000) f.push('이 달의 ' + Math.round(t.amount / total * 100) + '%');
+    if (dupCnt[dupKey(t)] > 1) f.push('같은 내역이 ' + dupCnt[dupKey(t)] + '번');
+    if (t.memo && others.length >= 5 && !seenMemo[t.memo] && t.amount >= 50000) f.push('처음 보는 곳');
+    if (f.length) warnN++;
+    return { t: t, f: f };
+  });
+  rows.sort((a, b) => iaTxSort === 'amount' ? b.t.amount - a.t.amount : (b.t.date > a.t.date ? 1 : b.t.date < a.t.date ? -1 : b.t.amount - a.t.amount));
+  const wd = ['일', '월', '화', '수', '목', '금', '토'];
+  const rowHtml = rows.map(x => {
+    const d = x.t.date, dow = wd[new Date(d + 'T00:00:00').getDay()];
+    return '<div class="ia-tx' + (x.f.length ? ' warn' : '') + '"><span class="ia-tx-d">' + parseInt(d.slice(8, 10)) + '일(' + dow + ')</span>' +
+      '<span class="ia-tx-m">' + iaEsc(x.t.memo || '(메모 없음)') + (x.f.length ? '<br><span class="ia-tx-f">⚠️ ' + x.f.join(' · ') + '</span>' : '') + '</span>' +
+      '<span class="ia-tx-a">' + x.t.amount.toLocaleString('ko-KR') + '원</span></div>';
+  }).join('');
+  const diff = avgMonth > 0 ? total - avgMonth : null;
+  const sum = '총 <b>' + list.length + '건 · ' + formatKRW(total) + '</b>' + (diff !== null ? ' — 월평균(' + iaMan(avgMonth) + ')보다 <b style="color:' + (diff > 0 ? '#f85149' : '#3fb950') + '">' + iaMan(Math.abs(diff)) + (diff > 0 ? ' 많아요' : ' 적어요') + '</b>' : '');
+  return head + '<div class="ia-note" style="margin-bottom:6px">' + sum + (warnN ? '<br>⚠️ 눈여겨볼 지출 <b>' + warnN + '건</b>' : '') + '</div>' +
+    '<div class="ia-sortbar">정렬 <button class="' + (iaTxSort === 'date' ? 'on' : '') + '" onclick="iaSetSort(\'date\')">날짜순</button><button class="' + (iaTxSort === 'amount' ? 'on' : '') + '" onclick="iaSetSort(\'amount\')">큰 금액순</button></div>' +
+    '<div class="ia-txlist">' + rowHtml + '</div>';
 }
 function selectAnalysisItem(i) { analysisItemName = _iaNames[i]; renderTab2(); }
 // ============================================================
