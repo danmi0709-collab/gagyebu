@@ -2153,7 +2153,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v90'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v91'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3205,6 +3205,9 @@ function iaMan(n) { n = Math.round(n); return Math.abs(n) >= 10000 ? (Math.round
 function iaMonthNo(ym) { return parseInt(ym.split('-')[1]); }
 
 // 그 해 연예산에서 항목별 연 예산을 모은다
+const LIMIT_OV_KEY = 'my_limit_override';   // 연예산은 그대로 두고, 특정 달부터 항목의 월 한도만 다시 정한 것
+function loadLimitOv() { try { return JSON.parse(localStorage.getItem(LIMIT_OV_KEY) || '{}'); } catch (e) { return {}; } }
+function saveLimitOv(o) { localStorage.setItem(LIMIT_OV_KEY, JSON.stringify(o)); }
 function iaBudgetItems(year) {
   const yd = loadAnnual()[year] || {};
   const start = yd._start || 1, end = yd._end || 12;
@@ -3218,7 +3221,7 @@ function iaBudgetItems(year) {
       ms.forEach(m => { if (o.months.indexOf(m) < 0) o.months.push(m); });
     }
   }));
-  return { items: items, start: start, end: end, months: end - start + 1 };
+  return { items: items, start: start, end: end, months: end - start + 1, year: year };
 }
 // 그 달의 월 예산 (연 예산 ÷ 예산 기간 달수, 비정기는 시기에 한 번)
 function iaMonthBudget(it, ym, bi) {
@@ -3226,6 +3229,8 @@ function iaMonthBudget(it, ym, bi) {
   const m = iaMonthNo(ym);
   if (it.sec === 'special' && it.months.length) return it.months.indexOf(m) >= 0 ? it.annual : 0;
   if (m < bi.start || m > bi.end) return 0;
+  const ov = (loadLimitOv()[bi.year] || {})[it.name];
+  if (ov && ym >= ov.from) return ov.amount;
   return it.annual / bi.months;
 }
 
@@ -3359,8 +3364,14 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
         q3 = ay + '년 연예산 ' + formatKRW(it.annual) + ' 중 ' + formatKRW(ytd) + ' 썼고 <b>' + formatKRW(Math.round(remain)) + '</b> 남았어요.<br>' +
           getMonthLabel(iaShift(nowYM, 1)) + '부터 ' + leftMonths + '개월 동안 <b style="font-size:1.05em">한 달 ' + formatKRW(per) + '</b>씩 쓰면 연예산에 딱 맞아요.' +
           '<br><span style="color:var(--text2)">(원래 월 예산 ' + formatKRW(orig) + ' → ' + (per >= orig ? formatKRW(per - orig) + ' 여유' : formatKRW(orig - per) + ' 줄여야 해요') + ')</span>';
+        const lim = Math.floor(per / 1000) * 1000, ri = rows.indexOf(r), nxt = iaShift(nowYM, 1);
+        if (isCurrentMonth && am >= bi.start && lim > 0 && Math.abs(lim - orig) >= 1000)
+          q3 += '<br><button class="ia-fill-btn" style="margin-top:8px;flex:none" onclick="iaApplyLimit(' + ri + ',\'' + nxt + '\',' + lim + ',' + ay + ')">📌 ' + iaMonthNo(nxt) + '월부터 한 달 ' + formatKRW(lim) + '(으)로 적용</button>' +
+            '<br><span style="color:var(--text2);font-size:11px">연예산 숫자는 그대로예요. 내역 탭 남은 돈과 입력칸 안내가 이 한도로 계산돼요. (천 원 단위 내림)</span>';
       }
     }
+    const ovNow = (loadLimitOv()[ay] || {})[r.name];
+    if (ovNow) q3 += '<br><span style="color:var(--accent)">📌 지금 적용 중: ' + iaMonthNo(ovNow.from) + '월부터 한 달 <b>' + formatKRW(ovNow.amount) + '</b></span> <button class="ia-undo-btn" onclick="iaClearLimit(' + rows.indexOf(r) + ',' + ay + ')">해제</button>';
   } else q3 = '연예산에 항목이 없어서 계산할 수 없어요.';
 
   // ④ 내년 적정 예산 (지금까지 지출 기준)
@@ -3405,6 +3416,18 @@ function iaDelTx(id) {
 }
 let _iaEditing = false;
 function iaEditTx(id) { _iaEditing = true; openEditModal(id); }
+function iaApplyLimit(i, from, amount, year) {
+  const name = _iaNames[i]; if (!name) return;
+  if (!confirm("'" + name + "'의 월 한도를 " + parseInt(from.slice(5)) + "월부터 " + amount.toLocaleString('ko-KR') + "원으로 바꿀까요?\n(연예산 숫자는 그대로예요. 언제든 '해제'로 원래대로 돌릴 수 있어요)")) return;
+  const o = loadLimitOv(); (o[year] = o[year] || {})[name] = { from: from, amount: amount }; saveLimitOv(o);
+  showToast('📌 ' + name + ' ' + parseInt(from.slice(5)) + '월부터 월 ' + iaMan(amount) + '로 적용했어요', '#4285f4');
+  renderAll(); renderTab2();
+}
+function iaClearLimit(i, year) {
+  const name = _iaNames[i]; if (!name) return;
+  const o = loadLimitOv(); if (o[year]) { delete o[year][name]; if (!Object.keys(o[year]).length) delete o[year]; }
+  saveLimitOv(o); showToast('↩ ' + name + ' 한도를 원래대로 돌렸어요', '#4285f4'); renderAll(); renderTab2();
+}
 function iaSetSort(k) { iaTxSort = k; renderTab2(); }
 // 그 달·그 항목의 실제 지출 내역 + 특이 지출 경고
 function iaTxListHtml(name, ym, avgMonth) {
@@ -4031,6 +4054,7 @@ function exportJSON() {
     assets:       loadAssets(),
     budgetLearn:  loadBudgetLearn(),
     cashflow:     loadCashflow(),
+    limitOverride: loadLimitOv(),
   };
   const json = JSON.stringify(backup, null, 2);
   const today = toLocalYMD(new Date());
@@ -4127,6 +4151,7 @@ function importJSON(e) {
         if (d.assets)        saveAssets(d.assets);
         if (d.budgetLearn && Object.keys(d.budgetLearn || {}).length > 0) saveBudgetLearn(d.budgetLearn);
         if (d.cashflow && Object.keys(d.cashflow.months || {}).length > 0) saveCashflow(d.cashflow);
+        if (d.limitOverride && Object.keys(d.limitOverride).length > 0) saveLimitOv(d.limitOverride);
         renderAll();
         showToast(`✅ ${fileCount}건 불러왔어요!`);
         const btn = document.getElementById('undoRestoreBtn');
@@ -7877,7 +7902,7 @@ const FB_CONFIG = {
 const FB_SYNC_KEYS = [
   'my_budget_data', 'my_tx_order', 'my_annual_budget', 'my_budget_learn',
   'my_subscriptions', 'my_sub_auto_month', 'my_assets', 'my_cashflow',
-  'my_day_notes', 'my_merchant_cats', 'my_nickname'
+  'my_day_notes', 'my_merchant_cats', 'my_nickname', 'my_limit_override'
 ];
 const FB_META_KEY = 'my_syncMeta';              // 키별 "이 기기에서 마지막으로 바꾼/받은 시각"
 const FB_BACKUP_PREFIX = 'my_presync_backup_';  // 처음 연동할 때 덮어쓰이는 이 기기 데이터 보관
@@ -8143,7 +8168,8 @@ function renderRemainCard() {
       const proj = sp / day * dim;
       if (proj > b * 1.1) fc = '⏩ 이 속도면 월말에 약 ' + iaMan(proj - b) + ' 초과 예상';
     }
-    rows.push({ n: n, b: b, sp: sp, left: left, ratio: left / b, fc: fc });
+    const adj = !!((loadLimitOv()[y] || {})[n]) && it.sec !== 'special' && ym >= loadLimitOv()[y][n].from;
+    rows.push({ n: n, b: b, sp: sp, left: left, ratio: left / b, fc: fc, adj: adj });
   });
   if (!rows.length) { box.innerHTML = ''; return; }
   rows.sort((a, c) => a.ratio - c.ratio);
@@ -8152,7 +8178,7 @@ function renderRemainCard() {
   const show = _rcAll ? rows : rows.slice(0, 5);
   const rowHtml = show.map(r => {
     const pct = Math.min(100, Math.round(r.sp / r.b * 100)), col = r.left < 0 ? '#f85149' : r.ratio < 0.2 ? '#e2b96b' : '#3fb950';
-    return '<div class="rc-row"><span><b>' + iaEsc(r.n) + '</b></span><div class="rc-bar"><i style="width:' + pct + '%;background:' + col + '"></i></div>' +
+    return '<div class="rc-row"><span><b>' + iaEsc(r.n) + '</b>' + (r.adj ? ' <small title="다시 정한 한도">📌</small>' : '') + '</span><div class="rc-bar"><i style="width:' + pct + '%;background:' + col + '"></i></div>' +
       '<span class="rc-v" style="color:' + col + '">' + (r.left < 0 ? iaMan(-r.left) + ' 초과' : iaMan(r.left) + ' 남음') + '</span>' + (r.fc ? '<div class="rc-fc">' + r.fc + '</div>' : '') + '</div>';
   }).join('');
   box.innerHTML = '<div class="rc"><div class="rc-h"><span>💰 ' + mNo + '월 남은 돈 <small>빠듯한 순</small></span><small>예산 ' + iaMan(totB) + ' 중 ' + iaMan(totS) + ' 사용</small></div>' +
