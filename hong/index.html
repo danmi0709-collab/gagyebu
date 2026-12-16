@@ -1313,6 +1313,7 @@
   .rc-v { text-align:right; white-space:nowrap; font-weight:700; }
   .rc-fc { grid-column:1/-1; font-size:11px; color:#e2b96b; margin:-2px 0 2px 86px; }
   .rc-more { width:100%; margin-top:6px; padding:7px; border-radius:8px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:12px; cursor:pointer; font-family:inherit; }
+  .rc-auto { border-left:3px solid var(--accent); font-size:12px; line-height:1.7; } .rc-auto small { color:var(--text2); }
   .rc-un { border-left:3px solid #e2b96b; } .rc-un-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; font-size:12px; flex-wrap:wrap; }
   .rc-un select { padding:3px 6px; border-radius:8px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:11px; font-family:inherit; }
   .cat-more { margin-bottom:12px; }
@@ -2169,7 +2170,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v97'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v98'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3233,6 +3234,7 @@ function iaBudgetItems(year) {
     if (!r.name) return;
     const o = items[r.name] || (items[r.name] = { name: r.name, group: grp, sec: sec, annual: 0, months: [] });
     o.annual += evalFormula(r.formula);
+    if (r.autoAdj && sec !== 'special') o.auto = true;
     if (sec === 'special') {
       const ms = Array.isArray(r.months) ? r.months : (r.month ? [parseInt(r.month)] : []);
       ms.forEach(m => { if (o.months.indexOf(m) < 0) o.months.push(m); });
@@ -3248,8 +3250,29 @@ function iaMonthBudget(it, ym, bi) {
   if (m < bi.start || m > bi.end) return 0;
   const ov = (loadLimitOv()[bi.year] || {})[it.name];
   const cv = ((loadCarry()[ym] || {})[it.name]) || 0;
+  if (it.auto) return Math.max(0, iaAutoLimit(it, ym, bi) + cv);            // 자동 조정: 남은 연예산 ÷ 남은 달
   if (ov && ym >= ov.from) return Math.max(0, ov.amount + cv);
   return Math.max(0, it.annual / bi.months + cv);
+}
+// 항목·달별 지출 합계 (저장된 내역이 바뀌지 않았으면 다시 계산하지 않음)
+let _iaSpCache = { raw: null, map: {} };
+function iaSpentMap() {
+  const raw = localStorage.getItem('my_budget_data') || '';
+  if (_iaSpCache.raw === raw) return _iaSpCache.map;
+  const map = {};
+  (loadData().transactions || []).forEach(t => { if (t.type !== 'expense' || !t.category) return; const o = map[t.category] || (map[t.category] = {}), ym = (t.date || '').slice(0, 7); o[ym] = (o[ym] || 0) + t.amount; });
+  _iaSpCache = { raw: raw, map: map };
+  return map;
+}
+// 자동 조정 한도: (연예산 − 이번 달 전까지 쓴 돈) ÷ 이번 달 포함 남은 달 수. 첫 달은 연예산 ÷ 기간 그대로.
+function iaAutoLimit(it, ym, bi) {
+  const m = iaMonthNo(ym), base = it.annual / bi.months;
+  if (m <= bi.start) return base;
+  const sp = iaSpentMap()[it.name] || {};
+  let ytd = 0;
+  for (let k = bi.start; k < m; k++) ytd += sp[bi.year + '-' + String(k).padStart(2, '0')] || 0;
+  const v = (it.annual - ytd) / (bi.end - m + 1);
+  return v <= 0 ? 0 : (v >= 1000 ? Math.floor(v / 1000) * 1000 : Math.round(v));
 }
 
 function renderItemAnalysis(nowYM, isCurrentMonth) {
@@ -3383,7 +3406,8 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
           getMonthLabel(iaShift(nowYM, 1)) + '부터 ' + leftMonths + '개월 동안 <b style="font-size:1.05em">한 달 ' + formatKRW(per) + '</b>씩 쓰면 연예산에 딱 맞아요.' +
           '<br><span style="color:var(--text2)">(원래 월 예산 ' + formatKRW(orig) + ' → ' + (per >= orig ? formatKRW(per - orig) + ' 여유' : formatKRW(orig - per) + ' 줄여야 해요') + ')</span>';
         const lim = Math.floor(per / 1000) * 1000, ri = rows.indexOf(r), nxt = iaShift(nowYM, 1);
-        if (isCurrentMonth && am >= bi.start && lim > 0 && Math.abs(lim - orig) >= 1000)
+        if (it.auto) q3 += '<br><span style="color:var(--accent)">🔄 자동 조정 중이에요. 이번 달 한도는 <b>' + formatKRW(Math.round(r.monthBudget)) + '</b>이고, 매달 남은 연예산에 맞춰 저절로 바뀌어요.</span>';
+        else if (isCurrentMonth && am >= bi.start && lim > 0 && Math.abs(lim - orig) >= 1000)
           q3 += '<br><button class="ia-fill-btn" style="margin-top:8px;flex:none" onclick="iaApplyLimit(' + ri + ',\'' + nxt + '\',' + lim + ',' + ay + ')">📌 ' + iaMonthNo(nxt) + '월부터 한 달 ' + formatKRW(lim) + '(으)로 적용</button>' +
             '<br><span style="color:var(--text2);font-size:11px">연예산 숫자는 그대로예요. 내역 탭 남은 돈과 입력칸 안내가 이 한도로 계산돼요. (천 원 단위 내림)</span>';
       }
@@ -6381,6 +6405,10 @@ function saveYrRow(section, id) {
   const oldName = row.name || '';
   row.name    = (document.getElementById('yr-n-' + id) || {}).value || '';
   row.formula = (document.getElementById('yr-f-' + id) || {}).value || '';
+  if (['variable', 'edu', 'activity'].indexOf(section) >= 0) {
+    const au = document.getElementById('yr-au-' + id);
+    if (au) { if (au.checked) row.autoAdj = true; else delete row.autoAdj; }
+  }
   if (section === 'fixed') {
     const pd = parseInt((document.getElementById('yr-pd-' + id) || {}).value);
     if (pd >= 1 && pd <= 31) row.payDay = pd; else delete row.payDay;
@@ -6454,6 +6482,7 @@ function renderYrRows(rows, section) {
       <span class="yr-result">${amt ? formatKRW(amt) : '-'}</span>`}
       <button class="yr-del-btn" onclick="delYrRow('${section}','${row.id}')">✕</button>
       ${hint ? `<div id="yr-h-${row.id}" class="yr-calc-hint">${hint}</div>` : `<div id="yr-h-${row.id}" class="yr-calc-hint"></div>`}
+      ${['variable','edu','activity'].indexOf(section) >= 0 ? `<div class="yr-payday-row"><label style="cursor:pointer"><input type="checkbox" id="yr-au-${row.id}" ${row.autoAdj ? 'checked' : ''} onchange="saveYrRow('${section}','${row.id}')"> 🔄 자동 조정</label> <small>(많이 쓰면 다음 달 한도가 줄고, 적게 쓰면 늘어요. 연예산 숫자는 그대로예요)</small></div>` : ''}
       ${section === 'fixed' ? `<div class="yr-payday-row">📅 결제일 <select id="yr-pd-${row.id}" class="yr-month-select" onchange="saveYrRow('${section}','${row.id}')">
         <option value="">-모름-</option>${[...Array(31)].map((_,i)=>`<option value="${i+1}" ${row.payDay==i+1?'selected':''}>매달 ${i+1}일</option>`).join('')}
       </select> <small>(정하면 결제일이 지난 고정비만 미체크로 알려줘요)</small></div>` : ''}
@@ -7284,7 +7313,7 @@ function renderBudgetBars() {
   const _bi = iaBudgetItems(parseInt(catMonth.slice(0, 4)));
   const adjB = (r, base) => {
     const ov = (loadLimitOv()[_bi.year] || {})[r.name], cv = (loadCarry()[catMonth] || {})[r.name], it = _bi.items[r.name];
-    return (it && ((ov && catMonth >= ov.from) || cv !== undefined)) ? Math.round(iaMonthBudget(it, catMonth, _bi)) : base;
+    return (it && (it.auto || (ov && catMonth >= ov.from) || cv !== undefined)) ? Math.round(iaMonthBudget(it, catMonth, _bi)) : base;
   };
 
   // 저축 예산 = 저축 + 부채상환 (부채상환도 모으는 돈 → 실제 저축액에 이미 포함됨)
@@ -8347,7 +8376,7 @@ function rcOpenSettle() {
   const carry = loadCarry()[nxt] || {};
   _stlRows = [];
   Object.keys(bi.items).forEach(n => {
-    const it = bi.items[n]; if (it.sec === 'special') return;
+    const it = bi.items[n]; if (it.sec === 'special' || it.auto) return;   // 자동 조정 항목은 남은 돈이 이미 다음 달 한도에 반영돼요
     const base = it.annual / bi.months, m = iaMonthNo(ym);
     if (m < bi.start || m > bi.end || !(base > 0)) return;
     const cv = ((loadCarry()[ym] || {})[n]) || 0;       // 이 달에 이미 넘어온 몫 포함해서 계산
@@ -8382,6 +8411,23 @@ function rcApplySettle() {
   showToast('📋 ' + n + '개 항목을 ' + parseInt(nxt.slice(5)) + '월로 넘겼어요', '#4285f4');
   renderAll(); renderRemainCard();
 }
+// ── 자동 조정 알림: 한도가 바뀌면 알려 줌 ──
+function autoAdjNotes(ym) {
+  const y = parseInt(ym.slice(0, 4)), bi = iaBudgetItems(y), out = [];
+  Object.keys(bi.items).forEach(n => {
+    const it = bi.items[n]; if (!it.auto) return;
+    const m = iaMonthNo(ym); if (m < bi.start || m > bi.end) return;
+    const lim = Math.round(iaMonthBudget(it, ym, bi)), base = Math.round(it.annual / bi.months);
+    if (Math.abs(lim - base) >= 1000) out.push({ n: n, lim: lim, base: base });
+  });
+  return out;
+}
+function autoAdjToast(ym) {
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem('my_auto_seen') || '{}'); } catch (e) {}
+  const notes = autoAdjNotes(ym), msgs = [];
+  notes.forEach(x => { const key = ym + ':' + x.lim; if (seen[x.n] !== key) { msgs.push(x.n + ' ' + parseInt(ym.slice(5)) + '월 한도 ' + iaMan(x.lim) + '으로 조정됨 (원래 ' + iaMan(x.base) + ')'); seen[x.n] = key; } });
+  if (msgs.length) { localStorage.setItem('my_auto_seen', JSON.stringify(seen)); showToast('🔄 ' + msgs.join(' · '), '#4285f4'); }
+}
 (function () {
   const f = window.renderRemainCard;
   window.renderRemainCard = function () {
@@ -8389,6 +8435,9 @@ function rcApplySettle() {
     const box = document.getElementById('remainCard'); if (!box) return;
     const ym = currentMonth, can = ym <= toYM(new Date());
     let h = renderUnbudgetedHtml();
+    const an = autoAdjNotes(ym);
+    if (an.length) h += '<div class="rc rc-auto">🔄 <b>자동 조정</b> ' + an.map(x => iaEsc(x.n) + ' ' + parseInt(ym.slice(5)) + '월 한도 <b>' + iaMan(x.lim) + '</b> <small>(원래 ' + iaMan(x.base) + ')</small>').join(' · ') + '</div>';
+    if (ym === toYM(new Date())) { try { autoAdjToast(ym); } catch (e) {} }
     const fx = fixedStatus(ym);
     if (fx.missing.length && ym <= toYM(new Date()))
       h += '<div class="fx-line" onclick="switchTab(3)">🔴 결제일이 지난 고정비 <b>' + fx.missing.length + '개</b> 체크 안 했어요: ' + fx.missing.slice(0, 4).map(fxLabel).join(', ') + (fx.missing.length > 4 ? ' 외 ' + (fx.missing.length - 4) + '개' : '') + ' <small style="color:var(--text2)">(눌러서 확인)</small></div>';
