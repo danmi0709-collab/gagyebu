@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" type="image/png" href="favicon.png">
 <title>한해살림</title>
+<!-- ☁️ 폰·PC 자동 연동 (하루 플래너와 같은 Firebase) -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <!-- Open Graph (카카오톡·SNS 미리보기) -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="한해살림">
@@ -1242,6 +1246,11 @@
     #tab7 > .month-nav, #tab7 > .cf-summary, #tab7 > .card:nth-child(3) { grid-column: 1 / -1; }
     #tab7 > .card { margin-bottom: 0; }
   }
+
+  /* ☁️ 연동 상태 */
+  .fb-row { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:4px; min-height:18px; }
+  .fb-login-btn { font-size:11px; padding:3px 12px; border-radius:12px; border:1px solid #4285f4; color:#4285f4; background:transparent; cursor:pointer; font-family:inherit; }
+  .fb-status { font-size:11px; color:var(--text-muted); }
 </style>
 </head>
 <body>
@@ -1326,6 +1335,10 @@
   </div>
   <div class="header-bottom">
     <div class="balance">이번 달 가용잔액 <span id="headerBalance">0원</span></div>
+    <div class="fb-row">
+      <button id="fbLoginBtn" class="fb-login-btn" onclick="fbLogin()" style="display:none">☁️ 구글 로그인 · 폰↔PC 자동 연동</button>
+      <span id="fbStatus" class="fb-status"></span>
+    </div>
   </div>
 </div>
 
@@ -1636,8 +1649,8 @@
       </div>
       <div style="display:flex;gap:13px;align-items:flex-start">
         <span style="font-size:24px">🔒</span>
-        <div><div style="font-weight:700;color:var(--text);font-size:15px">내 데이터는 내 폰에만</div>
-        <div style="font-size:13px;color:var(--text2);line-height:1.5">서버에 올리지 않아요. 기록은 이 기기 안에만 안전하게 저장돼요</div></div>
+        <div><div style="font-weight:700;color:var(--text);font-size:15px">내 데이터는 내 기기에 저장돼요</div>
+        <div style="font-size:13px;color:var(--text2);line-height:1.5">기본은 이 기기 안에만 저장돼요. 구글 로그인(선택)을 하면 폰·PC가 자동으로 같아져요</div></div>
       </div>
     </div>
 
@@ -2054,7 +2067,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v75'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v76'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -7255,6 +7268,175 @@ function renderTab7() {
   </div>
 </div>
 
+
+<script>
+// ============================================================
+// ☁️ 폰·PC 자동 연동 — 하루 플래너와 같은 방식 (Firebase + 구글 로그인)
+// 내 계정 칸 users/{uid}/data/{키} = { v: 값(문자열), t: 서버시간, src: 기기번호 }
+// 로그인 안 하면 아무것도 올라가지 않고, 기존처럼 이 기기 안에만 저장된다.
+// ============================================================
+const FB_CONFIG = {
+  apiKey: "AIzaSyDMlWN3fginc5IRLcp7lrkuajlWHKhQwz8",
+  authDomain: "bissa-sync.firebaseapp.com",
+  databaseURL: "https://bissa-sync-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "bissa-sync",
+  storageBucket: "bissa-sync.firebasestorage.app",
+  messagingSenderId: "147900638424",
+  appId: "1:147900638424:web:882d4c582c5e8a9c8da3ad"
+};
+// 폰·PC가 같아져야 하는 데이터만 (테마·OCR 키·구글시트 주소·소개창 기록은 기기마다 따로)
+const FB_SYNC_KEYS = [
+  'my_budget_data', 'my_tx_order', 'my_annual_budget', 'my_budget_learn',
+  'my_subscriptions', 'my_sub_auto_month', 'my_assets', 'my_cashflow',
+  'my_day_notes', 'my_merchant_cats', 'my_nickname'
+];
+const FB_META_KEY = 'my_syncMeta';              // 키별 "이 기기에서 마지막으로 바꾼/받은 시각"
+const FB_BACKUP_PREFIX = 'my_presync_backup_';  // 처음 연동할 때 덮어쓰이는 이 기기 데이터 보관
+const FB_OPTIN_KEY = 'my_fb_optin';
+let fbUser = null, fbRef = null, _fbApplying = false, _fbTimer = null;
+const _fbPending = new Set();
+const FB_DEVICE_ID = (() => {
+  let d = localStorage.getItem('my_deviceId');
+  if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('my_deviceId', d); }
+  return d;
+})();
+
+function fbMeta() { try { return JSON.parse(localStorage.getItem(FB_META_KEY) || '{}'); } catch (e) { return {}; } }
+function fbSaveMeta(m) { localStorage.setItem(FB_META_KEY, JSON.stringify(m)); }
+
+function fbSetStatus(st) {
+  const el = document.getElementById('fbStatus'); if (!el) return;
+  const map = { syncing: ['🔄 동기화 중', '#4285f4'], synced: ['☁️ 폰·PC 연동 중', '#4caf50'], offline: ['⚠️ 오프라인', '#f59e0b'], off: ['', ''] };
+  const m = map[st] || map.off;
+  el.textContent = m[0]; el.style.color = m[1];
+}
+
+// 이 기기에서 연동 대상 데이터를 저장할 때마다 → 바꾼 시각 기록 + 0.3초 뒤 전송
+(function () {
+  const orig = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k, v) {
+    orig.call(this, k, v);
+    if (this === window.localStorage && !_fbApplying && FB_SYNC_KEYS.indexOf(k) >= 0) {
+      const m = fbMeta(); m[k] = Date.now(); fbSaveMeta(m);
+      _fbPending.add(k);
+      if (_fbTimer) clearTimeout(_fbTimer);
+      _fbTimer = setTimeout(fbFlush, 300);
+    }
+  };
+})();
+
+function fbFlush() {
+  if (_fbTimer) { clearTimeout(_fbTimer); _fbTimer = null; }
+  if (!fbUser || !fbRef || _fbPending.size === 0) return;
+  fbSetStatus('syncing');
+  const updates = {};
+  _fbPending.forEach(k => {
+    const v = localStorage.getItem(k);
+    if (v === null) return;
+    updates[k] = { v: v, t: firebase.database.ServerValue.TIMESTAMP, src: FB_DEVICE_ID };
+  });
+  _fbPending.clear();
+  if (!Object.keys(updates).length) { fbSetStatus('synced'); return; }
+  fbRef.update(updates)
+    .then(() => fbSetStatus('synced'))
+    .catch(e => { console.warn('연동 업로드 실패:', e); fbSetStatus('offline'); });
+}
+window.addEventListener('pagehide', fbFlush);
+document.addEventListener('visibilitychange', () => { if (document.hidden) fbFlush(); });
+
+// 다른 기기에서 온 값을 이 기기에 반영 (다시 올려보내지 않도록 _fbApplying 표시)
+function fbApply(k, o) {
+  _fbApplying = true;
+  try { localStorage.setItem(k, o.v); } finally { _fbApplying = false; }
+  const m = fbMeta(); m[k] = o.t || Date.now(); fbSaveMeta(m);
+  try { invalidateGroupCache(); } catch (e) {}
+}
+
+// 화면 다시 그리기 — 입력 중이면 방해하지 않고 기다린다
+let _fbRefreshTimer = null;
+function fbRefresh() {
+  if (_fbRefreshTimer) clearTimeout(_fbRefreshTimer);
+  _fbRefreshTimer = setTimeout(() => {
+    const ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) { fbRefresh(); return; }
+    try { renderAll(); } catch (e) { console.warn(e); }
+  }, 1000);
+}
+
+function fbOnRemote(snap) {
+  const k = snap.key, o = snap.val();
+  if (!o || o.src === FB_DEVICE_ID || typeof o.v !== 'string' || o.v === 'null') return;
+  if (FB_SYNC_KEYS.indexOf(k) < 0) return;
+  if (localStorage.getItem(k) === o.v) return;
+  fbApply(k, o);
+  fbRefresh();
+}
+
+function fbStart() {
+  fbSetStatus('syncing');
+  fbRef = firebase.database().ref('users/' + fbUser.uid + '/data');
+  fbRef.once('value').then(snap => {
+    const remote = snap.val() || {};
+    const meta = fbMeta();
+    let changed = false, backedUp = 0;
+    FB_SYNC_KEYS.forEach(k => {
+      const o = remote[k];
+      const hasRemote = o && typeof o.v === 'string' && o.v !== 'null';
+      const localVal = localStorage.getItem(k);
+      if (hasRemote) {
+        if ((o.t || 0) >= (meta[k] || 0)) {
+          if (localVal !== o.v) {
+            // 처음 연동하는 기기: 덮어쓰기 전에 이 기기의 기존 값을 따로 보관
+            if (localVal !== null && !(k in meta)) { localStorage.setItem(FB_BACKUP_PREFIX + k, localVal); backedUp++; }
+            fbApply(k, o); changed = true;
+          }
+          meta[k] = o.t || 0;
+        } else {
+          _fbPending.add(k);            // 이 기기가 더 최신 → 올림
+        }
+      } else if (localVal !== null) {
+        _fbPending.add(k);              // 클라우드엔 없고 이 기기에만 있음 → 올림
+      }
+    });
+    fbSaveMeta(Object.assign(fbMeta(), meta));
+    fbFlush();
+    fbSetStatus('synced');
+    if (changed) { try { renderAll(); } catch (e) { console.warn(e); } }
+    if (backedUp) showToast('☁️ 연동 완료! 이 기기에 있던 예전 데이터 ' + backedUp + '건은 따로 보관해 뒀어요', '#4285f4');
+    fbRef.on('child_changed', fbOnRemote);
+    fbRef.on('child_added', fbOnRemote);
+  }).catch(e => { console.warn('연동 다운로드 실패:', e); fbSetStatus('offline'); });
+}
+
+function fbLogin() {
+  if (typeof firebase === 'undefined') { showToast('인터넷 연결을 확인해주세요'); return; }
+  if (location.protocol === 'file:') { showToast('로그인은 https 주소(…github.io/gagyebu/hong/)로 열었을 때만 돼요'); return; }
+  if (!localStorage.getItem(FB_OPTIN_KEY)) {
+    if (!confirm('구글 로그인을 하면 가계부 데이터가 인터넷(하루 플래너와 같은 Firebase)에 올라가서 폰과 PC가 자동으로 같아져요.\n\n계속할까요?')) return;
+    localStorage.setItem(FB_OPTIN_KEY, '1');
+  }
+  const provider = new firebase.auth.GoogleAuthProvider();
+  firebase.auth().signInWithPopup(provider).catch(e => {
+    if (e.code === 'auth/popup-blocked' || e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') {
+      firebase.auth().signInWithRedirect(provider);
+    } else {
+      showToast('로그인 실패: ' + (e.message || '').substring(0, 60));
+    }
+  });
+}
+
+function fbInit() {
+  const btn = document.getElementById('fbLoginBtn');
+  if (typeof firebase === 'undefined') { fbSetStatus('off'); if (btn) btn.style.display = 'none'; return; }
+  try { firebase.initializeApp(FB_CONFIG); } catch (e) {}
+  firebase.auth().onAuthStateChanged(user => {
+    fbUser = user;
+    if (user) { if (btn) btn.style.display = 'none'; fbStart(); }
+    else { fbSetStatus('off'); if (btn) btn.style.display = 'inline-block'; }
+  });
+}
+fbInit();
+</script>
 </body>
 </html>
 

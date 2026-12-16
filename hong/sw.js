@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v75';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = 'PC·노트북 넓은 화면 배치 추가 + 백업 버튼에 연예산 포함 표시';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v76';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '구글 로그인으로 폰·PC 자동 연동 (하루 플래너와 같은 방식)';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
