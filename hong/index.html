@@ -1963,6 +1963,7 @@
       <span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
     </div>
     <div id="yr-fixed-list"></div>
+    <button class="rc-more" style="margin:2px 0 8px" onclick="fillPayDays()">📅 결제일 한 번에 채우기 <small>(지난 입력일 기준)</small></button>
     <div class="yr-total-row">
       <span>연합계 / 월평균</span>
       <span><span id="yr-fixed-year" style="color:#f85149">0원</span> / <span id="yr-fixed-month" style="color:#f85149">0원</span></span>
@@ -2168,7 +2169,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v95'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v96'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -6353,6 +6354,25 @@ function renameItemEverywhere(oldName, newName) {
   return r;
 }
 
+// 고정비 결제일을 지난 입력일(최근 3번 중 가장 많은 날짜, 같으면 가장 최근)로 한 번에 채우기
+function suggestPayDay(name) {
+  const t = (loadData().transactions || []).filter(x => x.type === 'expense' && x.category === name && x.date)
+    .sort((a, b) => b.date > a.date ? 1 : -1).slice(0, 3);
+  if (!t.length) return 0;
+  const cnt = {}; t.forEach(x => { const d = parseInt(x.date.slice(8, 10)); cnt[d] = (cnt[d] || 0) + 1; });
+  let best = parseInt(t[0].date.slice(8, 10));
+  Object.keys(cnt).forEach(d => { if (cnt[d] > cnt[best]) best = parseInt(d); });
+  return best;
+}
+function fillPayDays() {
+  const d = getYearData(), plan = [];
+  (d.fixed || []).forEach(r => { if (!r.name || r.payDay) return; const day = suggestPayDay(r.name); if (day) plan.push({ r: r, day: day }); });
+  if (!plan.length) { showToast('채울 항목이 없어요 (이미 정했거나, 지난 입력 기록이 없어요)'); return; }
+  if (!confirm('지난 입력일 기준으로 결제일을 이렇게 채울까요?\n\n' + plan.map(x => '· ' + x.r.name + ' → 매달 ' + x.day + '일').join('\n') + '\n\n(이미 정해 둔 항목은 건드리지 않아요. 나중에 하나씩 고칠 수 있어요)')) return;
+  plan.forEach(x => { x.r.payDay = x.day; });
+  setYearData(d); renderTab4();
+  showToast('📅 ' + plan.length + '개 항목의 결제일을 채웠어요', '#4285f4');
+}
 function saveYrRow(section, id) {
   const focusId = document.activeElement && document.activeElement.id;
   const d = getYearData();
