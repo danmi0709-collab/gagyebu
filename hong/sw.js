@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v103';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '연예산 탭 전체 항목 한 줄로 통일(보조 계산 줄 숨김)';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v104';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '비정기 월 선택을 접어서 한 줄로(눌러서 펼치기)';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {

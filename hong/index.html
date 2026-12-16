@@ -577,7 +577,9 @@
     display: grid; grid-template-columns: 1fr 1fr auto auto;
     gap: 6px; align-items: center; margin-bottom: 7px;
   }
-  .yr-item-row.special { grid-template-columns: 1fr 1fr auto; }
+  .yr-item-row.special { grid-template-columns: 1fr 1fr auto auto; }
+  .yr-mo-toggle { background: var(--card2, transparent); border: 1px solid var(--border); color: var(--text2); border-radius: 6px; padding: 5px 7px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .yr-mo-toggle.set { color: #d2a8ff; border-color: #d2a8ff; }
   .yr-months-picker { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; grid-column: 1 / -1; }
   .yr-month-btn {
     width: 26px; height: 22px; font-size: 10px; border-radius: 4px;
@@ -2177,7 +2179,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v103'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v104'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -6346,6 +6348,11 @@ function addYrRow(section) {
   }, 50);
 }
 
+const _yrMoOpen = new Set();
+function toggleYrMoPicker(id) {
+  if (_yrMoOpen.has(id)) _yrMoOpen.delete(id); else _yrMoOpen.add(id);
+  renderTab4();
+}
 function toggleYrMonth(section, id, m) {
   const d = getYearData();
   const row = d[section] && d[section].find(r => r.id === id);
@@ -7105,14 +7112,18 @@ function renderTab4() {
       return `<button class="yr-month-btn${on?' active':''}" onclick="toggleYrMonth('special','${row.id}',${m})">${m}</button>`;
     }).join('');
     const monthLabel = months.length ? months.sort((a,b)=>a-b).map(m=>m+'월').join(', ') : '월 미지정 (연 전체)';
+    const isOpen = _yrMoOpen.has(row.id);
+    const sorted = months.slice().sort((a,b)=>a-b);
+    const shortLabel = !sorted.length ? '월 선택' : (sorted.length <= 2 ? sorted.join('·')+'월' : sorted.length+'개월');
     return `
     <div class="yr-item-row special">
       <input class="yr-name-input" id="yr-n-${row.id}" value="${row.name}"
         placeholder="항목명" onchange="saveYrRow('special','${row.id}')">
       <input class="yr-formula-input" id="yr-f-${row.id}" value="${row.formula}"
         placeholder="금액 또는 수식" onchange="saveYrRow('special','${row.id}')">
+      <button class="yr-mo-toggle${sorted.length?' set':''}" title="${monthLabel}" onclick="toggleYrMoPicker('${row.id}')">📅 ${shortLabel} ${isOpen?'▴':'▾'}</button>
       <button class="yr-del-btn" onclick="delYrRow('special','${row.id}')">✕</button>
-      <div class="yr-months-picker" title="${monthLabel}">${monthBtns}</div>
+      ${isOpen ? `<div class="yr-months-picker" title="${monthLabel}">${monthBtns}</div>` : ''}
     </div>`;
   });
   document.getElementById('yr-special-list').innerHTML =
