@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v76';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '구글 로그인으로 폰·PC 자동 연동 (하루 플래너와 같은 방식)';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v77';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '연동 수정: 연예산·자금흐름 탭도 바로 갱신, 폰 다시 열면 자동 동기화, 연동 글자 누르면 지금 동기화';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {

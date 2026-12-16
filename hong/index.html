@@ -1337,7 +1337,7 @@
     <div class="balance">이번 달 가용잔액 <span id="headerBalance">0원</span></div>
     <div class="fb-row">
       <button id="fbLoginBtn" class="fb-login-btn" onclick="fbLogin()" style="display:none">☁️ 구글 로그인 · 폰↔PC 자동 연동</button>
-      <span id="fbStatus" class="fb-status"></span>
+      <span id="fbStatus" class="fb-status" onclick="fbSyncNow()" style="cursor:pointer" title="눌러서 지금 동기화"></span>
     </div>
   </div>
 </div>
@@ -2067,7 +2067,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v76'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v77'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -7295,6 +7295,8 @@ const FB_BACKUP_PREFIX = 'my_presync_backup_';  // 처음 연동할 때 덮어�
 const FB_OPTIN_KEY = 'my_fb_optin';
 let fbUser = null, fbRef = null, _fbApplying = false, _fbTimer = null;
 const _fbPending = new Set();
+const _fbSeen = {};   // 마지막으로 확인한 값 (저장 감지를 놓쳤을 때 잡아내기 위함)
+FB_SYNC_KEYS.forEach(k => { _fbSeen[k] = localStorage.getItem(k); });
 const FB_DEVICE_ID = (() => {
   let d = localStorage.getItem('my_deviceId');
   if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('my_deviceId', d); }
@@ -7304,9 +7306,13 @@ const FB_DEVICE_ID = (() => {
 function fbMeta() { try { return JSON.parse(localStorage.getItem(FB_META_KEY) || '{}'); } catch (e) { return {}; } }
 function fbSaveMeta(m) { localStorage.setItem(FB_META_KEY, JSON.stringify(m)); }
 
+function fbAccountLabel() {
+  const e = fbUser && fbUser.email; if (!e) return '';
+  return ' · ' + e.split('@')[0].slice(0, 3) + '***@' + e.split('@')[1];
+}
 function fbSetStatus(st) {
   const el = document.getElementById('fbStatus'); if (!el) return;
-  const map = { syncing: ['🔄 동기화 중', '#4285f4'], synced: ['☁️ 폰·PC 연동 중', '#4caf50'], offline: ['⚠️ 오프라인', '#f59e0b'], off: ['', ''] };
+  const map = { syncing: ['🔄 동기화 중', '#4285f4'], synced: ['☁️ 폰·PC 연동 중' + fbAccountLabel(), '#4caf50'], offline: ['⚠️ 오프라인 (눌러서 다시 시도)', '#f59e0b'], off: ['', ''] };
   const m = map[st] || map.off;
   el.textContent = m[0]; el.style.color = m[1];
 }
@@ -7317,6 +7323,7 @@ function fbSetStatus(st) {
   Storage.prototype.setItem = function (k, v) {
     orig.call(this, k, v);
     if (this === window.localStorage && !_fbApplying && FB_SYNC_KEYS.indexOf(k) >= 0) {
+      _fbSeen[k] = v;
       const m = fbMeta(); m[k] = Date.now(); fbSaveMeta(m);
       _fbPending.add(k);
       if (_fbTimer) clearTimeout(_fbTimer);
@@ -7348,18 +7355,29 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) fbFlu
 function fbApply(k, o) {
   _fbApplying = true;
   try { localStorage.setItem(k, o.v); } finally { _fbApplying = false; }
+  _fbSeen[k] = o.v;
   const m = fbMeta(); m[k] = o.t || Date.now(); fbSaveMeta(m);
   try { invalidateGroupCache(); } catch (e) {}
 }
 
-// 화면 다시 그리기 — 입력 중이면 방해하지 않고 기다린다
+// 화면 다시 그리기 — 지금 보고 있는 탭을 (연예산·자산·구독·자금흐름 탭 포함) 다시 그린다
+function fbRender() {
+  try { renderAll(); } catch (e) { console.warn(e); }
+  try {
+    const n = activeTabN;
+    if (n === 4) renderTab4(); else if (n === 5) renderTab5(); else if (n === 6) renderTab6(); else if (n === 7) renderTab7();
+  } catch (e) { console.warn(e); }
+}
+// 연예산·자산 같은 칸에 글자를 입력하는 중이면 잠깐 기다린다 (최대 15초)
 let _fbRefreshTimer = null;
-function fbRefresh() {
+function fbRefresh(tries) {
+  tries = tries || 0;
   if (_fbRefreshTimer) clearTimeout(_fbRefreshTimer);
   _fbRefreshTimer = setTimeout(() => {
     const ae = document.activeElement;
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) { fbRefresh(); return; }
-    try { renderAll(); } catch (e) { console.warn(e); }
+    const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.closest && ae.closest('#tab4,#tab5,#tab6,#tab7');
+    if (typing && tries < 15) { fbRefresh(tries + 1); return; }
+    fbRender();
   }, 1000);
 }
 
@@ -7372,13 +7390,14 @@ function fbOnRemote(snap) {
   fbRefresh();
 }
 
-function fbStart() {
+// 클라우드와 이 기기를 맞춘다 (로그인 직후 · 폰을 다시 열 때 · 글자를 눌렀을 때)
+function fbReconcile(manual) {
+  if (!fbUser || !fbRef) return Promise.resolve();
   fbSetStatus('syncing');
-  fbRef = firebase.database().ref('users/' + fbUser.uid + '/data');
-  fbRef.once('value').then(snap => {
+  return fbRef.once('value').then(snap => {
     const remote = snap.val() || {};
     const meta = fbMeta();
-    let changed = false, backedUp = 0;
+    let down = 0, backedUp = 0;
     FB_SYNC_KEYS.forEach(k => {
       const o = remote[k];
       const hasRemote = o && typeof o.v === 'string' && o.v !== 'null';
@@ -7388,7 +7407,7 @@ function fbStart() {
           if (localVal !== o.v) {
             // 처음 연동하는 기기: 덮어쓰기 전에 이 기기의 기존 값을 따로 보관
             if (localVal !== null && !(k in meta)) { localStorage.setItem(FB_BACKUP_PREFIX + k, localVal); backedUp++; }
-            fbApply(k, o); changed = true;
+            fbApply(k, o); down++;
           }
           meta[k] = o.t || 0;
         } else {
@@ -7399,14 +7418,46 @@ function fbStart() {
       }
     });
     fbSaveMeta(Object.assign(fbMeta(), meta));
+    const up = _fbPending.size;
     fbFlush();
     fbSetStatus('synced');
-    if (changed) { try { renderAll(); } catch (e) { console.warn(e); } }
+    if (down) fbRender();
     if (backedUp) showToast('☁️ 연동 완료! 이 기기에 있던 예전 데이터 ' + backedUp + '건은 따로 보관해 뒀어요', '#4285f4');
+    else if (manual) showToast('☁️ 동기화 완료 · 받음 ' + down + '건 · 올림 ' + up + '건' + fbAccountLabel(), '#4285f4');
+  }).catch(e => {
+    console.warn('연동 실패:', e); fbSetStatus('offline');
+    if (manual) showToast('동기화 실패: ' + ((e && e.code) || (e && e.message) || '').toString().substring(0, 60));
+  });
+}
+function fbSyncNow() { if (!fbUser) { fbLogin(); return; } fbReconcile(true); }
+
+let _fbListening = false;
+function fbStart() {
+  fbRef = firebase.database().ref('users/' + fbUser.uid + '/data');
+  fbReconcile(false).then(() => {
+    if (_fbListening) return; _fbListening = true;
     fbRef.on('child_changed', fbOnRemote);
     fbRef.on('child_added', fbOnRemote);
-  }).catch(e => { console.warn('연동 다운로드 실패:', e); fbSetStatus('offline'); });
+  });
 }
+
+// 폰을 다시 열었을 때 · 인터넷이 다시 연결됐을 때 최신으로 맞춤
+document.addEventListener('visibilitychange', () => { if (!document.hidden && fbUser) fbReconcile(false); });
+window.addEventListener('online', () => { if (fbUser) fbReconcile(false); });
+
+// 안전망: 저장 감지를 놓쳐도 3초마다 한 번 더 확인해서 올림
+setInterval(() => {
+  if (_fbApplying) return;
+  let found = false;
+  FB_SYNC_KEYS.forEach(k => {
+    const v = localStorage.getItem(k);
+    if (v !== _fbSeen[k]) {
+      _fbSeen[k] = v;
+      if (v !== null) { const m = fbMeta(); m[k] = Date.now(); fbSaveMeta(m); _fbPending.add(k); found = true; }
+    }
+  });
+  if (found) fbFlush();
+}, 3000);
 
 function fbLogin() {
   if (typeof firebase === 'undefined') { showToast('인터넷 연결을 확인해주세요'); return; }
