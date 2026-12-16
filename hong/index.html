@@ -1284,6 +1284,10 @@
   .ia-tx.warn { border-left:3px solid #f85149; background:rgba(248,81,73,.08); }
   .ia-tx-d { color:var(--text2); } .ia-tx-a { font-weight:700; white-space:nowrap; }
   .ia-tx-f { color:#f85149; font-size:11px; }
+  .ia-anom { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+  .ia-anom-row { padding:9px 12px; border-radius:10px; background:rgba(248,81,73,.08); border-left:3px solid #f85149; cursor:pointer; font-size:12px; line-height:1.6; }
+  .ia-anom-amt { font-weight:700; color:#f85149; } .ia-anom-why { color:var(--text); } .ia-anom-top { color:var(--text2); font-size:11px; }
+  .ia-check { margin-top:10px; padding:10px 12px; border-radius:10px; background:var(--card2); font-size:12px; line-height:1.9; }
   .ia-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .ia-row { display:grid; grid-template-columns: 1.3fr 1.6fr 0.9fr 1fr; gap:6px; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card2); cursor:pointer; font-size:12px; }
   .ia-row.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
@@ -2123,7 +2127,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v81'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v82'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3344,7 +3348,7 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
       '<br><span style="color:var(--text2)">연예산 칸에 쓸 식: <b>' + r.recFormula + '</b></span>';
   }
 
-  return '<div class="analysis-card">' +
+  return iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) + '<div class="analysis-card">' +
     '<div class="analysis-card-title">🔎 항목별 분석 <span style="font-weight:400;font-size:11px;color:var(--text2)">항목을 누르면 아래에 자세히 나와요</span></div>' +
     orphHtml +
     '<div class="ia-actions"><button class="ia-fill-btn" onclick="iaOpenPrefill()">📥 ' + (ay + 1) + '년 연예산에 추천 예산 한 번에 채우기</button>' +
@@ -3400,6 +3404,33 @@ function iaTxListHtml(name, ym, avgMonth) {
     '<div class="ia-sortbar">정렬 <button class="' + (iaTxSort === 'date' ? 'on' : '') + '" onclick="iaSetSort(\'date\')">날짜순</button><button class="' + (iaTxSort === 'amount' ? 'on' : '') + '" onclick="iaSetSort(\'amount\')">큰 금액순</button></div>' +
     '<div class="ia-txlist">' + rowHtml + '</div>';
 }
+function iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) {
+  const base = avgList.filter(ym => ym !== nowYM);
+  const label = isCurrentMonth ? '이번 달' : parseInt(nowYM.split('-')[1]) + '월';
+  const found = [];
+  rows.forEach((r, i) => {
+    if (base.length < 3 || r.cur <= 0) return;
+    const b = base.reduce((a, ym) => a + (r.sp[ym] || 0), 0) / base.length;
+    let why = '', gap = 0;
+    if (b > 0 && r.cur >= b * 1.5 && r.cur - b >= 50000) { why = '평소(월평균 ' + iaMan(b) + ')의 ' + (r.cur / b).toFixed(1) + '배'; gap = r.cur - b; }
+    else if (b === 0 && r.cur >= 100000) { why = '평소엔 거의 안 쓰던 항목'; gap = r.cur; }
+    if (!why && r.monthBudget > 0 && r.cur >= r.monthBudget * 1.5 && r.cur - r.monthBudget >= 50000) { why = '월 예산(' + iaMan(r.monthBudget) + ')의 ' + (r.cur / r.monthBudget).toFixed(1) + '배'; gap = r.cur - r.monthBudget; }
+    if (!why) return;
+    const top = txs.filter(t => t.type === 'expense' && t.category === r.name && (t.date || '').slice(0, 7) === nowYM).sort((a, c) => c.amount - a.amount)[0];
+    found.push({ i: i, r: r, why: why, gap: gap, top: top });
+  });
+  found.sort((a, c) => c.gap - a.gap);
+  const late = isCurrentMonth && new Date().getDate() >= 25;
+  let h = '<div class="analysis-card"><div class="analysis-card-title">🚨 ' + label + ' 이상 지출 <span style="font-weight:400;font-size:11px;color:var(--text2)">평소보다 확 튄 항목을 자동으로 찾았어요</span></div>';
+  if (!found.length) h += '<div class="ia-note">👍 평소보다 확 튄 항목이 없어요. (기준: 월평균의 1.5배 이상이고 5만 원 넘게 더 쓴 항목)</div>';
+  else h += '<div class="ia-anom">' + found.map(f => '<div class="ia-anom-row" onclick="iaGoItem(' + f.i + ')"><div><b>' + iaEsc(f.r.name) + '</b> <span class="ia-anom-amt">' + formatKRW(f.r.cur) + '</span></div>' +
+      '<div class="ia-anom-why">' + f.why + ' · <b>' + iaMan(f.gap) + ' 더 썼어요</b></div>' +
+      (f.top ? '<div class="ia-anom-top">가장 큰 지출: ' + iaEsc(f.top.memo || '(메모 없음)') + ' ' + f.top.amount.toLocaleString('ko-KR') + '원 (' + parseInt(f.top.date.slice(8, 10)) + '일)</div>' : '') + '</div>').join('') + '</div>' +
+    '<div class="ia-note">항목을 누르면 아래 항목별 분석에서 그 달 지출 내역이 열려요.</div>';
+  if (late) h += '<div class="ia-check"><b>📝 월말 점검</b><br>☐ 위 항목들의 지출 내역을 열어 봤나요?<br>☐ 같은 내역이 두 번 입력된 건 없나요? (⚠️ 표시)<br>☐ 예산을 넘긴 항목은 ③번에서 다음 달 한도를 확인했나요?<br>☐ 아직 입력 안 한 영수증·카드 내역은 없나요?</div>';
+  return h + '</div>';
+}
+function iaGoItem(i) { iaTxFor = analysisMonth; iaTxMonth = analysisMonth; analysisItemName = _iaNames[i]; renderTab2(); const el = document.getElementById('iaTx'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 function selectAnalysisItem(i) { analysisItemName = _iaNames[i]; renderTab2(); }
 // ============================================================
 // 📥 내년 연예산에 추천 예산 한 번에 채우기
