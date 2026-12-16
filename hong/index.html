@@ -2174,7 +2174,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v100'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v101'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -6386,22 +6386,18 @@ function renameItemEverywhere(oldName, newName) {
   return r;
 }
 
-// 고정비 결제일을 지난 입력일(최근 3번 중 가장 많은 날짜, 같으면 가장 최근)로 한 번에 채우기
-function suggestPayDay(name) {
-  const t = (loadData().transactions || []).filter(x => x.type === 'expense' && x.category === name && x.date)
-    .sort((a, b) => b.date > a.date ? 1 : -1).slice(0, 3);
-  if (!t.length) return 0;
-  const cnt = {}; t.forEach(x => { const d = parseInt(x.date.slice(8, 10)); cnt[d] = (cnt[d] || 0) + 1; });
-  let best = parseInt(t[0].date.slice(8, 10));
-  Object.keys(cnt).forEach(d => { if (cnt[d] > cnt[best]) best = parseInt(d); });
-  return best;
+// 고정비 결제일을 마지막 입력일로 채우기 (버튼: 한 번에 / 자동: 앱을 열 때 빈 칸만)
+function suggestPayDay(name) {   // 그 항목을 마지막으로 입력한 날의 '일'
+  let last = '';
+  (loadData().transactions || []).forEach(x => { if (x.type === 'expense' && x.category === name && x.date && x.date > last) last = x.date; });
+  return last ? parseInt(last.slice(8, 10)) : 0;
 }
 function fillPayDays() {
   const d = getYearData(), plan = [];
   (d.fixed || []).forEach(r => { if (!r.name || r.payDay) return; const day = suggestPayDay(r.name); if (day) plan.push({ r: r, day: day }); });
   if (!plan.length) { showToast('채울 항목이 없어요 (이미 정했거나, 지난 입력 기록이 없어요)'); return; }
   if (!confirm('지난 입력일 기준으로 결제일을 이렇게 채울까요?\n\n' + plan.map(x => '· ' + x.r.name + ' → 매달 ' + x.day + '일').join('\n') + '\n\n(이미 정해 둔 항목은 건드리지 않아요. 나중에 하나씩 고칠 수 있어요)')) return;
-  plan.forEach(x => { x.r.payDay = x.day; });
+  plan.forEach(x => { x.r.payDay = x.day; delete x.r.noAutoPay; });
   setYearData(d); renderTab4();
   showToast('📅 ' + plan.length + '개 항목의 결제일을 채웠어요', '#4285f4');
 }
@@ -6419,7 +6415,7 @@ function saveYrRow(section, id) {
   }
   if (section === 'fixed') {
     const pd = parseInt((document.getElementById('yr-pd-' + id) || {}).value);
-    if (pd >= 1 && pd <= 31) row.payDay = pd; else delete row.payDay;
+    if (pd >= 1 && pd <= 31) { row.payDay = pd; delete row.noAutoPay; } else { delete row.payDay; row.noAutoPay = true; }   // '-모름-'을 직접 고르면 자동 채움 안 함
   }
   if (section === 'special') {
     // months는 toggleYrMonth로 별도 관리, 여기선 건드리지 않음
@@ -8436,6 +8432,16 @@ function autoAdjToast(ym) {
   notes.forEach(x => { const key = ym + ':' + x.lim; if (seen[x.n] !== key) { msgs.push(x.n + ' ' + parseInt(ym.slice(5)) + '월 한도 ' + iaMan(x.lim) + '으로 조정됨 (원래 ' + iaMan(x.base) + ')'); seen[x.n] = key; } });
   if (msgs.length) { localStorage.setItem('my_auto_seen', JSON.stringify(seen)); showToast('🔄 ' + msgs.join(' · '), '#4285f4'); }
 }
+// 앱을 열 때·연예산 탭을 열 때: 결제일이 비어 있는 고정비를 '마지막 입력일'로 자동 채움 (직접 정한 값·'모름'으로 둔 값은 건드리지 않음)
+function autoFillPayDays() {
+  const y = String(new Date().getFullYear()), all = loadAnnual(), d = all[y];
+  if (!d || !Array.isArray(d.fixed)) return;
+  const done = [];
+  d.fixed.forEach(r => { if (!r.name || r.payDay || r.noAutoPay) return; const day = suggestPayDay(r.name); if (day) { r.payDay = day; done.push(r.name + ' ' + day + '일'); } });
+  if (!done.length) return;
+  saveAnnual(all);
+  showToast('📅 결제일을 마지막 입력일로 자동 채웠어요: ' + done.join(', '), '#4285f4');
+}
 (function () {
   const f = window.renderRemainCard;
   window.renderRemainCard = function () {
@@ -8452,10 +8458,11 @@ function autoAdjToast(ym) {
     if (can && box.innerHTML) box.innerHTML = box.innerHTML.replace(/<\/div>$/, '<button class="rc-more" style="margin-top:8px" onclick="rcOpenSettle()">📋 ' + parseInt(ym.slice(5)) + '월 정산 · 남은 돈 다음 달로 넘기기</button></div>');
     box.innerHTML = h + box.innerHTML;
   };
+  try { autoFillPayDays(); } catch (e) {}
   try { window.renderRemainCard(); } catch (e) {}
   // 다른 탭(연예산 등)에서 바꾼 내용이 내역 탭 남은 돈 판에 바로 보이도록, 내역 탭으로 올 때마다 다시 그림
   const st = window.switchTab;
-  window.switchTab = function (n) { const r = st.apply(this, arguments); if (n === 1) { try { window.renderRemainCard(); } catch (e) {} } return r; };
+  window.switchTab = function (n) { if (n === 4) { try { autoFillPayDays(); } catch (e) {} } const r = st.apply(this, arguments); if (n === 1) { try { window.renderRemainCard(); } catch (e) {} } return r; };
 })();
 </script>
 </body>

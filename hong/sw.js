@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v100';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '연예산 탭: 자동 조정 체크칸을 항목 앞으로 옮겨 한 줄로, 설명은 맨 위에 한 번만';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v101';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '고정비 결제일을 마지막 입력일로 자동 채움(앱 열 때, 빈 칸만)';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
