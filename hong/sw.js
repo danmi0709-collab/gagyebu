@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v94';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '고정비 체크 현황(미체크 알림) 카테고리 탭 맨 위·내역 탭에 표시, 지출 비중은 접어 둠';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v95';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '고정비 미체크 안내를 결제일이 지난 것만 표시(연예산 고정비에 결제일 선택, 없으면 지난 입력일로 추정)';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
