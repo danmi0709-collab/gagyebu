@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v86';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '분석 탭: 연예산에 없는 항목을 다른 항목으로 직접 합치기, 비슷한 이름 찾기 확대';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v87';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '분석 탭: 항목이 잘못 바뀐 것 같은 내역(엄마실비 등) 찾기 + 바로 고치기/되돌리기';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {

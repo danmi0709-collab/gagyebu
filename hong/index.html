@@ -1293,6 +1293,9 @@
   .ia-anom-row { padding:9px 12px; border-radius:10px; background:rgba(248,81,73,.08); border-left:3px solid #f85149; cursor:pointer; font-size:12px; line-height:1.6; }
   .ia-anom-amt { font-weight:700; color:#f85149; } .ia-anom-why { color:var(--text); } .ia-anom-top { color:var(--text2); font-size:11px; }
   .ia-check { margin-top:10px; padding:10px 12px; border-radius:10px; background:var(--card2); font-size:12px; line-height:1.9; }
+  .ia-sus-list { display:flex; flex-direction:column; gap:4px; margin-top:8px; max-height:420px; overflow:auto; }
+  .ia-sus { display:grid; grid-template-columns:60px 1fr auto; gap:8px; align-items:center; padding:7px 10px; border-radius:8px; background:var(--card2); font-size:12px; }
+  .ia-fix-btn { padding:5px 10px; border-radius:8px; border:none; background:var(--accent); color:#fff; font-size:11px; cursor:pointer; font-family:inherit; white-space:nowrap; }
   .ia-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .ia-row { display:grid; grid-template-columns: 1.3fr 1.6fr 0.9fr 1fr; gap:6px; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card2); cursor:pointer; font-size:12px; }
   .ia-row.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
@@ -2132,7 +2135,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v86'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v87'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3355,7 +3358,7 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
       '<br><span style="color:var(--text2)">연예산 칸에 쓸 식: <b>' + r.recFormula + '</b></span>';
   }
 
-  return iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) + '<div class="analysis-card">' +
+  return iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) + iaSuspectHtml(txs) + '<div class="analysis-card">' +
     '<div class="analysis-card-title">🔎 항목별 분석 <span style="font-weight:400;font-size:11px;color:var(--text2)">항목을 누르면 아래에 자세히 나와요</span></div>' +
     orphHtml +
     '<div class="ia-actions"><button class="ia-fill-btn" onclick="iaOpenPrefill()">📥 ' + (ay + 1) + '년 연예산에 추천 예산 한 번에 채우기</button>' +
@@ -3451,6 +3454,66 @@ function iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) {
   return h + '</div>';
 }
 function iaGoItem(i) { iaTxFor = analysisMonth; iaTxMonth = analysisMonth; analysisItemName = _iaNames[i]; renderTab2(); const el = document.getElementById('iaTx'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+// ============================================================
+// 🔍 항목이 잘못 바뀐 것 같은 내역 찾기 (같은 메모가 다른 항목에서 더 자주 쓰였는데 여기 들어가 있는 내역)
+// ============================================================
+const IA_FIX_BACKUP_KEY = 'my_catfix_backup';
+let _iaSuspects = [];
+function iaFindSuspects(txs) {
+  const byMemo = {};
+  txs.forEach(t => {
+    if (t.type !== 'expense' || !t.memo) return;
+    const k = t.memo.trim().toLowerCase();
+    const o = byMemo[k] || (byMemo[k] = {});
+    o[t.category] = (o[t.category] || 0) + 1;
+  });
+  const out = [];
+  txs.forEach(t => {
+    if (t.type !== 'expense' || !t.memo) return;
+    const o = byMemo[t.memo.trim().toLowerCase()];
+    const mine = (o[t.category] || 0) - 1;            // 나를 뺀, 같은 항목에서 쓰인 횟수
+    let best = null, bc = 0;
+    Object.keys(o).forEach(c => { if (c !== t.category && o[c] > bc) { best = c; bc = o[c]; } });
+    if (best && bc >= 2 && bc > mine) out.push({ id: t.id, date: t.date, memo: t.memo, amount: t.amount, from: t.category, to: best, n: bc, mine: Math.max(0, mine) });
+  });
+  out.sort((a, b) => (b.from === '엄마실비') - (a.from === '엄마실비') || (b.date > a.date ? 1 : -1));
+  return out;
+}
+function iaSuspectHtml(txs) {
+  _iaSuspects = iaFindSuspects(txs);
+  const undo = localStorage.getItem(IA_FIX_BACKUP_KEY) ? ' <button class="ia-undo-btn" onclick="iaUndoFix()">↩ 방금 바꾼 것 되돌리기</button>' : '';
+  if (!_iaSuspects.length) return undo ? '<div class="analysis-card"><div class="analysis-card-title">🔍 항목 점검</div><div class="ia-note">의심되는 내역이 더 없어요.' + undo + '</div></div>' : '';
+  const rows = _iaSuspects.slice(0, 60).map((x, i) => '<div class="ia-sus"><span class="ia-tx-d">' + x.date.slice(2) + '</span>' +
+    '<span class="ia-tx-m"><b>' + iaEsc(x.memo) + '</b> ' + x.amount.toLocaleString('ko-KR') + '원<br><span class="ia-tx-f">지금 \'' + iaEsc(x.from) + '\' → 같은 메모는 \'' + iaEsc(x.to) + '\'에 ' + x.n + '번 (\'' + iaEsc(x.from) + '\'엔 ' + x.mine + '번)</span></span>' +
+    '<button class="ia-fix-btn" onclick="iaFixOne(' + i + ')">' + iaEsc(x.to) + '(으)로</button></div>').join('');
+  return '<div class="analysis-card"><div class="analysis-card-title">🔍 항목이 잘못 바뀐 것 같은 내역 <span style="font-weight:400;font-size:11px;color:var(--text2)">' + _iaSuspects.length + '건</span></div>' +
+    '<div class="ia-note">같은 메모가 다른 항목에서 더 자주 쓰였는데 여기 들어가 있는 내역이에요. <b>추측이니까 맞는지 보고</b> 눌러 주세요.</div>' +
+    '<div class="ia-sus-list">' + rows + '</div>' + (_iaSuspects.length > 60 ? '<div class="ia-note">위 60건만 보여요. 고치면 다음 건이 나와요.</div>' : '') +
+    '<div class="ia-actions"><button class="ia-fill-btn" onclick="iaFixAll()">위 ' + Math.min(60, _iaSuspects.length) + '건 모두 제안대로 바꾸기</button>' + undo + '</div></div>';
+}
+function iaApplyFix(list) {
+  const data = loadData(); let bk = {}; try { bk = JSON.parse(localStorage.getItem(IA_FIX_BACKUP_KEY) || '{}'); } catch (e) {}
+  const prev = {}; let n = 0;
+  list.forEach(x => { const t = data.transactions.find(y => y.id === x.id); if (!t) return; prev[t.id] = t.category; t.category = x.to; n++;
+    try { learnBudgetItem(t.memo, getCategoryBudgetKey(x.to, 'expense'), x.to); } catch (e) {} });
+  localStorage.setItem(IA_FIX_BACKUP_KEY, JSON.stringify(prev));   // 가장 최근 변경만 되돌릴 수 있게 보관
+  saveData(data); renderAll(); renderTab2();
+  showToast('✅ ' + n + '건의 항목을 바꿨어요', '#4285f4');
+}
+function iaFixOne(i) { const x = _iaSuspects[i]; if (x) iaApplyFix([x]); }
+function iaFixAll() {
+  const list = _iaSuspects.slice(0, 60); if (!list.length) return;
+  if (!confirm(list.length + '건의 항목을 제안대로 바꿀까요?\n(바꾼 직후에는 \'되돌리기\' 버튼으로 되돌릴 수 있어요)')) return;
+  iaApplyFix(list);
+}
+function iaUndoFix() {
+  let bk = null; try { bk = JSON.parse(localStorage.getItem(IA_FIX_BACKUP_KEY) || 'null'); } catch (e) {}
+  if (!bk) return;
+  const data = loadData(); let n = 0;
+  data.transactions.forEach(t => { if (bk[t.id] !== undefined) { t.category = bk[t.id]; n++; } });
+  saveData(data); localStorage.removeItem(IA_FIX_BACKUP_KEY); renderAll(); renderTab2();
+  showToast('↩ ' + n + '건을 되돌렸어요', '#4285f4');
+}
 function selectAnalysisItem(i) { analysisItemName = _iaNames[i]; renderTab2(); }
 // ============================================================
 // 📥 내년 연예산에 추천 예산 한 번에 채우기
