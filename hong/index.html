@@ -1253,6 +1253,8 @@
   .fb-status { font-size:11px; color:var(--text-muted); }
 
   /* 🔎 항목별 분석 */
+  .ia-orphan { margin-top:8px; padding:8px 10px; border:1px solid #e2b96b; background:rgba(226,185,107,.12); border-radius:10px; font-size:12px; line-height:1.6; }
+  .ia-orphan button { margin-left:6px; padding:3px 12px; border-radius:12px; border:1px solid var(--accent); background:var(--accent); color:#fff; font-size:12px; cursor:pointer; font-family:inherit; }
   .ia-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .ia-row { display:grid; grid-template-columns: 1.3fr 1.6fr 0.9fr 1fr; gap:6px; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card2); cursor:pointer; font-size:12px; }
   .ia-row.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
@@ -2092,7 +2094,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v78'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v79'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3205,6 +3207,23 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
   _iaNames = rows.map(r => r.name);
   let sel = rows.find(r => r.name === analysisItemName) || rows[0];
 
+  // 연예산에 없는 옛 이름(이름 바꾸기 전 내역·학습 기록)을 찾아서 비슷한 새 이름과 짝지음
+  _iaOrphans = [];
+  const budgetNames = Object.keys(bi.items);
+  const oldNames = {};
+  txs.forEach(t => { if (t.type === 'expense' && (t.date || '').slice(0, 4) === String(ay)) oldNames[t.category] = true; });
+  const lmAll = loadBudgetLearn(); Object.keys(lmAll).forEach(k => { if (lmAll[k] && lmAll[k].item) oldNames[lmAll[k].item] = true; });
+  Object.keys(oldNames).forEach(o => {
+    if (!o || bi.items[o]) return;
+    const cand = budgetNames.filter(n => n !== o && (n.indexOf(o) >= 0 || o.indexOf(n) >= 0)).sort((a, b) => Math.abs(a.length - o.length) - Math.abs(b.length - o.length))[0];
+    if (!cand) return;
+    const u = itemNameUsage(o);
+    if (u.total > 0) _iaOrphans.push({ from: o, to: cand, tx: u.tx, learn: u.learn + u.mer });
+  });
+  const orphHtml = _iaOrphans.map((o, i) =>
+    '<div class="ia-orphan">⚠️ <b>\'' + o.from + '\'</b> 내역 ' + o.tx + '건(자동 인식 ' + o.learn + '개)이 연예산에 없어요. 이름을 <b>\'' + o.to + '\'</b>로 바꾸셨나요?' +
+    ' <button onclick="iaMergeOrphan(' + i + ')">합치기</button></div>').join('');
+
   // ── 전체 항목 표 ──
   const listHtml = rows.map((r, i) => {
     const pct = r.monthBudget > 0 ? Math.round(r.cur / r.monthBudget * 100) : null;
@@ -3287,6 +3306,7 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
 
   return '<div class="analysis-card">' +
     '<div class="analysis-card-title">🔎 항목별 분석 <span style="font-weight:400;font-size:11px;color:var(--text2)">항목을 누르면 아래에 자세히 나와요</span></div>' +
+    orphHtml +
     '<div class="ia-list">' + listHtml + '</div>' +
     '<div class="ia-detail">' +
       '<div class="ia-h">' + r.name + ' 한눈에 보기</div>' +
@@ -3298,6 +3318,14 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
     '</div></div>';
 }
 function selectAnalysisItem(i) { analysisItemName = _iaNames[i]; renderTab2(); }
+let _iaOrphans = [];
+function iaMergeOrphan(i) {
+  const o = _iaOrphans[i]; if (!o) return;
+  if (!confirm("'" + o.from + "' 내역 " + o.tx + "건과 자동 인식 기록을 '" + o.to + "'로 합칠까요?")) return;
+  const r = renameItemEverywhere(o.from, o.to);
+  showToast("✅ '" + o.from + "' → '" + o.to + "' 내역 " + r.tx + "건을 합쳤어요", '#4285f4');
+  renderTab2();
+}
 
 function renderTab2() {
   const nowYM  = analysisMonth;
@@ -5926,11 +5954,36 @@ function delYrRow(section, id) {
   renderTab4();
 }
 
+// ============================================================
+// 항목 이름을 바꿨을 때: 이미 입력한 내역·자동 인식(학습) 기록도 새 이름으로 맞춘다
+// ============================================================
+function itemNameUsage(name) {
+  let tx = 0, learn = 0, mer = 0;
+  (loadData().transactions || []).forEach(t => { if (t.category === name) tx++; });
+  const lm = loadBudgetLearn(); Object.keys(lm).forEach(k => { if (lm[k] && lm[k].item === name) learn++; });
+  const mm = loadMerchantMem(); Object.keys(mm).forEach(k => { if (mm[k] === name) mer++; });
+  return { tx: tx, learn: learn, mer: mer, total: tx + learn + mer };
+}
+function renameItemEverywhere(oldName, newName) {
+  const r = { tx: 0, learn: 0, mer: 0 };
+  if (!oldName || !newName || oldName === newName) return r;
+  const data = loadData();
+  (data.transactions || []).forEach(t => { if (t.category === oldName) { t.category = newName; r.tx++; } });
+  if (r.tx) saveData(data);
+  const lm = loadBudgetLearn(); Object.keys(lm).forEach(k => { if (lm[k] && lm[k].item === oldName) { lm[k].item = newName; r.learn++; } });
+  if (r.learn) saveBudgetLearn(lm);
+  const mm = loadMerchantMem(); Object.keys(mm).forEach(k => { if (mm[k] === oldName) { mm[k] = newName; r.mer++; } });
+  if (r.mer) saveMerchantMem(mm);
+  try { invalidateGroupCache(); } catch (e) {}
+  return r;
+}
+
 function saveYrRow(section, id) {
   const focusId = document.activeElement && document.activeElement.id;
   const d = getYearData();
   const row = d[section].find(r => r.id === id);
   if (!row) return;
+  const oldName = row.name || '';
   row.name    = (document.getElementById('yr-n-' + id) || {}).value || '';
   row.formula = (document.getElementById('yr-f-' + id) || {}).value || '';
   if (section === 'special') {
@@ -5938,6 +5991,15 @@ function saveYrRow(section, id) {
     if (!Array.isArray(row.months)) row.months = row.month ? [parseInt(row.month)] : [];
   }
   setYearData(d);
+  // 이름을 바꿨으면 → 이미 입력한 내역·자동 인식 기록도 새 이름으로 바꿀지 물어봄
+  const newName = row.name.trim();
+  if (oldName && newName && oldName !== newName) {
+    const u = itemNameUsage(oldName);
+    if (u.total > 0 && confirm("'" + oldName + "' → '" + newName + "' 로 이름을 바꿨어요.\n\n이미 입력한 내역 " + u.tx + "건과 자동 인식 기록도 새 이름으로 바꿀까요?\n(안 바꾸면 옛 내역이 연예산과 따로 놀고, 자동 인식이 안 돼요)\n\n[확인] 같이 바꾸기   [취소] 이름만 바꾸기")) {
+      const r = renameItemEverywhere(oldName, newName);
+      showToast('✅ 내역 ' + r.tx + '건과 자동 인식 기록을 새 이름으로 바꿨어요', '#4285f4');
+    }
+  }
   renderTab4();
   if (focusId) setTimeout(() => {
     const el = document.getElementById(focusId);
