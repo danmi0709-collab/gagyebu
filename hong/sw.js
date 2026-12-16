@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v96';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '연예산 고정비 결제일을 지난 입력일 기준으로 한 번에 채우기';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v97';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '입력칸 안내: 이 달 몫과 연예산 전체 기준을 함께 표시';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
