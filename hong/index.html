@@ -1228,6 +1228,8 @@
       display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; align-items: start;
     }
     #tab3 > .month-nav { grid-column: 1 / -1; }
+    #tab3 > .budget-section { grid-column: 1; grid-row: 2; }
+    #tab3 > .cat-more { grid-column: 2; grid-row: 2; }
 
     /* 연예산: 왼쪽 요약 고정, 오른쪽 항목 2열 */
     #tab4.tab-content.active {
@@ -1312,6 +1314,13 @@
   .rc-more { width:100%; margin-top:6px; padding:7px; border-radius:8px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:12px; cursor:pointer; font-family:inherit; }
   .rc-un { border-left:3px solid #e2b96b; } .rc-un-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; font-size:12px; flex-wrap:wrap; }
   .rc-un select { padding:3px 6px; border-radius:8px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:11px; font-family:inherit; }
+  .cat-more { margin-bottom:12px; }
+  .cat-more > summary { cursor:pointer; padding:11px 14px; border-radius:12px; background:var(--card); border:1px solid var(--border); font-size:13px; font-weight:700; list-style:none; }
+  .cat-more > summary::-webkit-details-marker { display:none; } .cat-more > summary small { font-weight:400; color:var(--text2); }
+  .cat-more[open] > summary { margin-bottom:10px; }
+  .fx-sum { margin:0 0 12px; padding:10px 12px; border-radius:10px; font-size:12px; line-height:1.7; background:var(--card2); border-left:3px solid #3fb950; }
+  .fx-sum.miss { border-left-color:#f85149; background:rgba(248,81,73,.08); } .fx-sum b { font-size:13px; }
+  .fx-line { margin:8px 0 0; padding:8px 12px; border-radius:10px; font-size:12px; background:rgba(248,81,73,.08); border-left:3px solid #f85149; cursor:pointer; }
   .ia-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
   .ia-row { display:grid; grid-template-columns: 1.3fr 1.6fr 0.9fr 1fr; gap:6px; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--card2); cursor:pointer; font-size:12px; }
   .ia-row.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
@@ -1900,15 +1909,18 @@
     <div id="budgetBars"></div>
   </div>
 
-  <!-- 그룹별 합계 카드 -->
-  <div id="groupSummary"></div>
-  <div class="chart-wrap">
-    <div class="card-title">카테고리별 지출</div>
-    <canvas id="categoryChart"></canvas>
-  </div>
-  <div class="card">
-    <div id="catList"></div>
-  </div>
+  <!-- 지출 비중 (접어 둠: 분석 탭과 겹치는 정보) -->
+  <details class="cat-more" id="catMore" ontoggle="if(this.open)renderTab3()">
+    <summary>📊 지출 비중 보기 <small>(그룹별 · 차트 · 목록)</small></summary>
+    <div id="groupSummary"></div>
+    <div class="chart-wrap">
+      <div class="card-title">카테고리별 지출</div>
+      <canvas id="categoryChart"></canvas>
+    </div>
+    <div class="card">
+      <div id="catList"></div>
+    </div>
+  </details>
 </div>
 
 <!-- 탭4: 1년 예산 -->
@@ -2155,7 +2167,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v93'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v94'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -7202,6 +7214,15 @@ function getMonthlyBudgetFromAnnual() {
   };
 }
 
+// 이 달 고정비 체크 현황 (통장 이체내역과 맞춰 볼 때 누락 방지용)
+function fixedStatus(ym) {
+  const y = ym.slice(0, 4), rows = ((loadAnnual()[y] || {}).fixed || []).filter(r => r.name);
+  const seen = {}, names = rows.filter(r => !seen[r.name] && (seen[r.name] = true)).map(r => r.name);
+  const done = {};
+  (loadData().transactions || []).forEach(t => { if (t.type === 'expense' && (t.date || '').slice(0, 7) === ym) done[t.category] = true; });
+  const missing = names.filter(n => !done[n]);
+  return { total: names.length, done: names.length - missing.length, missing: missing };
+}
 function renderBudgetBars() {
   const d = getYearData();
   const txs = getMonthTx(catMonth).filter(t => t.type === 'expense');
@@ -7229,7 +7250,11 @@ function renderBudgetBars() {
     + (d.debtRepay||[]).reduce((s,r) => s + evalFormula(r.formula), 0)) / getEffectiveMonths());
   const { saving: savingActual } = calcSummary(getMonthTx(catMonth));
 
-  document.getElementById('budgetBars').innerHTML = sections.map(({ key, color, label, rows }) => {
+  const fxs = fixedStatus(catMonth);
+  const fxHtml = fxs.total ? (fxs.missing.length
+    ? '<div class="fx-sum miss">🔴 <b>고정비 ' + fxs.total + '개 중 ' + fxs.done + '개 체크</b><br>아직 안 한 것: <b>' + fxs.missing.map(iaEsc).join(', ') + '</b><br><span style="color:var(--text2)">통장 이체내역과 맞춰 보고 아래에서 체크하세요.</span></div>'
+    : '<div class="fx-sum">✅ <b>고정비 ' + fxs.total + '개 모두 체크 완료</b></div>') : '';
+  document.getElementById('budgetBars').innerHTML = fxHtml + sections.map(({ key, color, label, rows }) => {
     const isFixed   = key === 'fixed';
     const isSpecial = key === 'special';
 
@@ -8315,7 +8340,10 @@ function rcApplySettle() {
     f.apply(this, arguments);
     const box = document.getElementById('remainCard'); if (!box) return;
     const ym = currentMonth, can = ym <= toYM(new Date());
-    const h = renderUnbudgetedHtml();
+    let h = renderUnbudgetedHtml();
+    const fx = fixedStatus(ym);
+    if (fx.missing.length && ym <= toYM(new Date()))
+      h += '<div class="fx-line" onclick="switchTab(3)">🔴 고정비 <b>' + fx.missing.length + '개</b> 아직 체크 안 했어요: ' + fx.missing.slice(0, 4).map(iaEsc).join(', ') + (fx.missing.length > 4 ? ' 외 ' + (fx.missing.length - 4) + '개' : '') + ' <small style="color:var(--text2)">(눌러서 확인)</small></div>';
     if (can && box.innerHTML) box.innerHTML = box.innerHTML.replace(/<\/div>$/, '<button class="rc-more" style="margin-top:8px" onclick="rcOpenSettle()">📋 ' + parseInt(ym.slice(5)) + '월 정산 · 남은 돈 다음 달로 넘기기</button></div>');
     box.innerHTML = h + box.innerHTML;
   };

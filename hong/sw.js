@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v93';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '카테고리 탭 예산 막대에도 다시 정한 한도·월말 이월 반영(내역 탭과 같은 한도)';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v94';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '고정비 체크 현황(미체크 알림) 카테고리 탭 맨 위·내역 탭에 표시, 지출 비중은 접어 둠';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
