@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v89';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '내역 탭: 이 달 항목별 남은 돈 판(빠듯한 순 5개, 전체 보기) + 이 속도면 월말 초과 예상';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v90';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '입력칸 남은 예산 안내에서 "하루 약 ○원" 문구 삭제';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {

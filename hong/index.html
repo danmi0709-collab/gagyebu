@@ -2153,7 +2153,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v89'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v90'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -8097,19 +8097,16 @@ function updateInputBudgetHint() {
   const budget = iaMonthBudget(it, ym, bi);
   if (!(budget > 0)) { box.className = 'bh'; box.innerHTML = '💡 <b>' + iaEsc(cat) + '</b>은 ' + mNo + '월엔 예산이 없는 달이에요. <small>(' + formatKRW(spent) + ' 썼어요)</small>'; return; }
   const left = budget - spent, after = left - typed;
-  const now = new Date(), isNow = ym === toYM(now);
-  let perDay = '';
-  if (isNow && left > 0) { const dim = new Date(y, mNo, 0).getDate(), d = dim - now.getDate() + 1; perDay = ' · 하루 약 ' + iaMan(left / d) + '씩'; }
   let cls = 'ok', line;
   if (typed > 0) {
     if (after < 0) { cls = 'over'; line = '이 금액을 쓰면 <b style="color:#f85149">' + formatKRW(Math.round(-after)) + ' 초과</b>예요'; }
     else { cls = after < budget * 0.2 ? 'warn' : 'ok'; line = '이 금액을 쓰면 <b>' + formatKRW(Math.round(after)) + ' 남아요</b>'; }
   } else {
     if (left < 0) { cls = 'over'; line = '이미 <b style="color:#f85149">' + formatKRW(Math.round(-left)) + ' 초과</b>했어요'; }
-    else { cls = left < budget * 0.2 ? 'warn' : 'ok'; line = '<b>' + formatKRW(Math.round(left)) + ' 남았어요</b>' + perDay; }
+    else { cls = left < budget * 0.2 ? 'warn' : 'ok'; line = '<b>' + formatKRW(Math.round(left)) + ' 남았어요</b>'; }
   }
   box.className = 'bh ' + cls;
-  box.innerHTML = '💡 <b>' + iaEsc(cat) + '</b> ' + mNo + '월 예산 ' + formatKRW(Math.round(budget)) + ' 중 ' + formatKRW(spent) + ' 썼어요<br>' + line + (typed > 0 && perDay ? '<small>' + perDay.replace(' · ', ' ') + ' (지금 기준)</small>' : '');
+  box.innerHTML = '💡 <b>' + iaEsc(cat) + '</b> ' + mNo + '월 예산 ' + formatKRW(Math.round(budget)) + ' 중 ' + formatKRW(spent) + ' 썼어요<br>' + line;
 }
 (function () {
   ['setType', 'onGroupChange', 'autoFillFromItem', 'autoFillFromMemo', 'renderAll', 'parseNL', 'addTransaction'].forEach(function (n) {
