@@ -2155,7 +2155,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v92'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v93'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -7217,6 +7217,12 @@ function renderBudgetBars() {
   ];
 
   const catMonthNum = parseInt(catMonth.split('-')[1]); // 현재 카테고리 탭 월 (1~12)
+  // 다시 정한 한도(다음 달부터 적용)·월말 이월이 있으면 그 한도를 씀 (내역 탭 '남은 돈'과 같은 값)
+  const _bi = iaBudgetItems(parseInt(catMonth.slice(0, 4)));
+  const adjB = (r, base) => {
+    const ov = (loadLimitOv()[_bi.year] || {})[r.name], cv = (loadCarry()[catMonth] || {})[r.name], it = _bi.items[r.name];
+    return (it && ((ov && catMonth >= ov.from) || cv !== undefined)) ? Math.round(iaMonthBudget(it, catMonth, _bi)) : base;
+  };
 
   // 저축 예산 = 저축 + 부채상환 (부채상환도 모으는 돈 → 실제 저축액에 이미 포함됨)
   const savingMonthlyBudget = Math.round(((d.saving||[]).reduce((s,r) => s + evalFormula(r.formula), 0)
@@ -7242,7 +7248,7 @@ function renderBudgetBars() {
         const ms = Array.isArray(r.months) ? r.months : (r.month ? [parseInt(r.month)] : []);
         return s + (ms.length > 0 ? evalFormula(r.formula) : Math.round(evalFormula(r.formula)/getEffectiveMonths()));
       }
-      return s + Math.round(evalFormula(r.formula)/getEffectiveMonths());
+      return s + adjB(r, Math.round(evalFormula(r.formula)/getEffectiveMonths()));
     }, 0);
     const totalSpent  = namedRows.reduce((s,r) => s + (spentMap[r.name]||0), 0);
     const gPct  = totalBudget > 0 ? Math.min(Math.round(totalSpent/totalBudget*100), 100) : 0;
@@ -7258,7 +7264,7 @@ function renderBudgetBars() {
         const ms = Array.isArray(r.months) ? r.months : (r.month ? [parseInt(r.month)] : []);
         iBudget = ms.length > 0 ? evalFormula(r.formula) : Math.round(evalFormula(r.formula)/getEffectiveMonths());
       } else {
-        iBudget = Math.round(evalFormula(r.formula)/getEffectiveMonths());
+        iBudget = adjB(r, Math.round(evalFormula(r.formula)/getEffectiveMonths()));
       }
       const iSpent   = spentMap[r.name] || 0;
       const iPct     = iBudget > 0 ? Math.min(Math.round(iSpent/iBudget*100), 100) : 0;

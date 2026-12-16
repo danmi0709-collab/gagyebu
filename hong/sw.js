@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v92';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '입력칸 새 항목 추가(연예산에 같이), 연예산에 없는 항목 안내, 월말 정산(남은 돈 다음 달로 넘기기)';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v93';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '카테고리 탭 예산 막대에도 다시 정한 한도·월말 이월 반영(내역 탭과 같은 한도)';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
