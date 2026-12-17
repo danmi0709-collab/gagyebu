@@ -717,7 +717,10 @@
   .sc-mcell.cur { outline: 2px solid var(--text); outline-offset: 1px; }
   .sc-mcell span { font-size: 12px; }
   .sc-unb { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; padding: 4px 0; border-top: 1px solid var(--card2); }
-  .sc-unb select { max-width: 150px; }
+  .sc-unb2 { padding: 6px 0; border-top: 1px solid var(--card2); font-size: 13px; }
+  .sc-unb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+  .sc-unb-row select { max-width: 170px; }
+  .sc-amt input { width: 62px; }
   .yr-judge-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
   .yr-judge-box summary { cursor: pointer; }
   #tab4 > #yr-judge { grid-column: 1 / -1; }
@@ -2197,7 +2200,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v106'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v107'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3426,9 +3429,33 @@ function scUnbHtml(R) {
   const bi = iaBudgetItems(R.year), opts = Object.keys(bi.items).filter(n => bi.items[n].annual > 0);
   const pct = R.sumSpent + R.unbudgeted > 0 ? Math.round(R.unbudgeted / (R.sumSpent + R.unbudgeted) * 100) : 0;
   _scUnb = R.unbList.slice(0, 6);
-  return '<div style="margin-top:12px"><div style="font-size:12px;color:var(--text2);margin-bottom:2px">📎 <b style="color:var(--text)">연예산에 없는 항목 ' + R.unbList.length + '개</b> · ' + formatKRW(Math.round(R.unbudgeted)) + ' (쓴 돈의 ' + pct + '%) — 위 성적표 숫자에 안 들어 있어요. 정리해야 성적표가 정확해요.</div>' +
-    _scUnb.map((u, i) => '<div class="sc-unb"><span><b>' + iaEsc(u.name) + '</b> <small>' + iaMan(u.sum) + (bi.items[u.name] ? ' · 연예산에 추가됨, 금액을 정하면 사라져요' : '') + '</small></span><span><select id="scUnb' + i + '"><option value="">고르기</option><option value="__add">➕ 연예산에 새 항목으로</option>' + opts.map((n, k) => '<option value="' + k + '">→ ' + iaEsc(n) + '에 합치기</option>').join('') + '</select> <button class="ia-fix-btn" onclick="scUnbApply(' + i + ')">적용</button></span></div>').join('') +
+  const monthsEl = Math.max(1, Math.round(R.elapsed * 12));
+  const secOpts = SEC_OPTIONS_EXPENSE.map(o => '<option value="' + o.key + '"' + (o.key === 'variable' ? ' selected' : '') + '>' + o.label + '</option>').join('');
+  return '<div style="margin-top:12px"><div style="font-size:12px;color:var(--text2);margin-bottom:2px">📎 <b style="color:var(--text)">연예산에 없는 항목 ' + R.unbList.length + '개</b> · ' + formatKRW(Math.round(R.unbudgeted)) + ' (쓴 돈의 ' + pct + '%) — 위 성적표 숫자에 안 들어 있어요. 새 연예산으로 만들거나 비슷한 항목에 합쳐 주세요.</div>' +
+    _scUnb.map((u, i) => {
+      const sug = Math.max(0.1, Math.round(u.sum / monthsEl / 1000) / 10);   // 올해 월평균 (만원, 소수 한 자리)
+      const has = !!bi.items[u.name];
+      return '<div class="sc-unb2"><div><b>' + iaEsc(u.name) + '</b> <small>' + iaMan(u.sum) + (has ? ' · 연예산에 이름만 있고 금액이 비어 있어요' : '') + '</small></div>' +
+        '<div class="sc-unb-row"><select id="scSec' + i + '">' + secOpts + '</select> <span class="sc-amt">월 <input id="scAmt' + i + '" type="number" min="0" step="0.1" value="' + sug + '" inputmode="decimal">만</span> <button class="ia-fill-btn" onclick="scUnbCreate(' + i + ')">➕ 이 이름으로 새 연예산 만들기</button></div>' +
+        '<div class="sc-unb-row"><select id="scUnb' + i + '"><option value="">또는 비슷한 항목에 합치기…</option>' + opts.map((n, k) => '<option value="' + k + '">→ ' + iaEsc(n) + '에 합치기</option>').join('') + '</select> <button class="ia-fix-btn" onclick="scUnbApply(' + i + ')">합치기</button></div></div>';
+    }).join('') +
     (R.unbList.length > 6 ? '<div style="font-size:11px;color:var(--text2)">그 밖에 ' + (R.unbList.length - 6) + '개는 이 6개를 정리하면 다시 보여요.</div>' : '') + '</div>';
+}
+// 이 이름으로 새 연예산 항목 만들기 (월 금액은 만원 단위. 비정기는 1년 금액으로 넣어요)
+function scUnbCreate(i) {
+  const u = _scUnb[i]; if (!u) return;
+  const sec = document.getElementById('scSec' + i).value, man = parseFloat(document.getElementById('scAmt' + i).value);
+  const year = parseInt(analysisMonth.slice(0, 4));
+  const won = isFinite(man) && man > 0 ? Math.round(man * 10000) : 0;
+  const formula = !won ? '' : (sec === 'special' ? String(won) : won + '*12');
+  const all = loadAnnual(), nd = all[year] || (all[year] = {});
+  let row = null;
+  ['fixed', 'variable', 'edu', 'special', 'activity'].forEach(k => (nd[k] || []).forEach(r => { if (!row && r.name === u.name) row = r; }));
+  if (row) { row.formula = formula; saveAnnual(all); }
+  else { if (!addBudgetItem(u.name, sec, year)) { showToast('추가하지 못했어요'); return; } const a2 = loadAnnual(), n2 = a2[year]; const r2 = (n2[sec] || []).find(r => r.name === u.name); if (r2) r2.formula = formula; saveAnnual(a2); }
+  const lab = (SEC_OPTIONS_EXPENSE.find(o => o.key === sec) || {}).label || '';
+  showToast("✅ '" + u.name + "' 연예산 만들었어요 (" + lab.replace(/^\S+\s/, '') + (won ? ', ' + (sec === 'special' ? '연 ' : '월 ') + iaMan(won) : ', 금액은 연예산 탭에서 정하세요') + ')', '#4285f4');
+  renderTab2();
 }
 let _scUnb = [];
 function scUnbApply(i) {
