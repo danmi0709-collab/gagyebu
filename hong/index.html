@@ -2200,7 +2200,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v107'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v108'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3436,7 +3436,7 @@ function scUnbHtml(R) {
       const sug = Math.max(0.1, Math.round(u.sum / monthsEl / 1000) / 10);   // 올해 월평균 (만원, 소수 한 자리)
       const has = !!bi.items[u.name];
       return '<div class="sc-unb2"><div><b>' + iaEsc(u.name) + '</b> <small>' + iaMan(u.sum) + (has ? ' · 연예산에 이름만 있고 금액이 비어 있어요' : '') + '</small></div>' +
-        '<div class="sc-unb-row"><select id="scSec' + i + '">' + secOpts + '</select> <span class="sc-amt">월 <input id="scAmt' + i + '" type="number" min="0" step="0.1" value="' + sug + '" inputmode="decimal">만</span> <button class="ia-fill-btn" onclick="scUnbCreate(' + i + ')">➕ 이 이름으로 새 연예산 만들기</button></div>' +
+        '<div class="sc-unb-row"><select id="scSec' + i + '" onchange="document.getElementById(\'scLb' + i + '\').textContent=this.value===\'special\'?\'연\':\'월\'">' + secOpts + '</select> <span class="sc-amt"><span id="scLb' + i + '">월</span> <input id="scAmt' + i + '" type="number" min="0" step="0.1" value="' + sug + '" inputmode="decimal">만</span> <button class="ia-fill-btn" onclick="scUnbCreate(' + i + ')">➕ 이 이름으로 새 연예산 만들기</button></div>' +
         '<div class="sc-unb-row"><select id="scUnb' + i + '"><option value="">또는 비슷한 항목에 합치기…</option>' + opts.map((n, k) => '<option value="' + k + '">→ ' + iaEsc(n) + '에 합치기</option>').join('') + '</select> <button class="ia-fix-btn" onclick="scUnbApply(' + i + ')">합치기</button></div></div>';
     }).join('') +
     (R.unbList.length > 6 ? '<div style="font-size:11px;color:var(--text2)">그 밖에 ' + (R.unbList.length - 6) + '개는 이 6개를 정리하면 다시 보여요.</div>' : '') + '</div>';

@@ -1,5 +1,5 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v107';  // deploy.py가 자동으로 올림
+const CACHE_NAME = 'gagyebu-hong-v108';  // deploy.py가 자동으로 올림
 const RELEASE_NOTES = '연예산에 없는 항목: 이 이름으로 새 연예산 만들기 버튼(분류·월 금액 선택)';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
