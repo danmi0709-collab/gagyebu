@@ -483,6 +483,10 @@
   /* 고정지출 날짜 입력칸 */
   .plan-tag { font-size: 10px; color: #b7791f; background: rgba(226,185,107,0.2); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
   .fx-amt { font-size: 11px; background: none; border: 1px solid var(--border); border-radius: 5px; color: var(--text2); padding: 2px 6px; cursor: pointer; font-family: inherit; }
+  .pay-tag { font-size: 10px; color: var(--accent); background: rgba(88,166,255,0.12); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+  .pay-sel { background: var(--card2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-family: inherit; font-size: 11px; padding: 3px 4px; max-width: 170px; }
+  .pay-line { margin-top: 4px; }
+  .sb-row { align-items: center; } .sb-row .pay-sel { max-width: 96px; flex: none; }
   .fixed-date-row { font-size: 11px; color: var(--text2); margin: 3px 0 5px 22px; }
   .fixed-date {
     background: var(--card2); border: 1px solid var(--border); border-radius: 6px;
@@ -1543,6 +1547,10 @@
         <select id="inputCategory" onchange="autoFillFromItem(this.value)"></select>
       </div>
     </div>
+    <div class="form-group" id="inputPayWrap" style="margin-bottom:14px">
+      <label>지불방법</label>
+      <select id="inputPay" onchange="payPick(this)"></select>
+    </div>
     <div id="inputBudgetHint" class="bh" style="display:none"></div>
     <button class="btn-save" onclick="addTransaction()">저장</button>
     <button class="btn-kakao" onclick="openKakaoModal()" style="margin-top:8px">
@@ -1860,6 +1868,10 @@
     <div class="form-group" style="margin-bottom:14px">
       <label>내용</label>
       <input type="text" id="editMemo" placeholder="내용">
+    </div>
+    <div class="form-group" id="editPayWrap" style="margin-bottom:14px">
+      <label>지불방법</label>
+      <select id="editPay" onchange="payPick(this)"></select>
     </div>
     <button class="btn-save" onclick="saveEdit()">저장</button>
   </div>
@@ -2240,7 +2252,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v120'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v121'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2574,6 +2586,68 @@ function saveData(data) {
   autoSync(data);
 }
 
+// ===== 💳 지불방법 =====
+// 목록을 따로 저장하지 않고, 내역·고정지출·구독에 한 번이라도 쓴 이름을 모아 보여 줘요 (많이 쓴 순)
+function payMethods() {
+  const cnt = {}, add = v => { if (v) cnt[v] = (cnt[v] || 0) + 1; };
+  (loadData().transactions || []).forEach(t => add(t.pay));
+  const all = loadAnnual();
+  Object.keys(all).forEach(y => ((all[y] || {}).fixed || []).forEach(x => add(x.pay)));
+  loadSubs().forEach(x => add(x.pay));
+  return Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || a.localeCompare(b, 'ko'));
+}
+function payOptions(sel, list) {
+  list = list || payMethods();
+  if (sel && list.indexOf(sel) < 0) list = [sel].concat(list);
+  return '<option value="">지불방법 선택 안 함</option>' + list.map(v => '<option value="' + iaEsc(v) + '"' + (v === sel ? ' selected' : '') + '>' + iaEsc(v) + '</option>').join('') + '<option value="__new__">➕ 새 지불방법 입력</option>';
+}
+function fillPaySelect(id, val) {
+  const el = document.getElementById(id); if (!el) return;
+  el.innerHTML = payOptions(val || ''); el.dataset.cur = val || '';
+}
+// 고른 값을 돌려줌. '새 지불방법 입력'이면 이름을 물어 목록에 넣고, 취소하면 null
+function payPick(el) {
+  if (el.value === '__new__') {
+    let v = (prompt('새 지불방법 이름을 입력하세요\n예) 삼성카드, 카카오페이, 거제사랑상품권') || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+    if (!v) { el.value = el.dataset.cur || ''; return null; }
+    const same = [...el.options].find(o => o.value.replace(/\s/g, '').toLowerCase() === v.replace(/\s/g, '').toLowerCase());   // 띄어쓰기만 다른 이름은 같은 것으로
+    if (same) v = same.value;
+    else { const o = document.createElement('option'); o.value = v; o.textContent = v; el.insertBefore(o, el.options[el.options.length - 1]); }
+    el.value = v;
+  }
+  el.dataset.cur = el.value;
+  return el.value;
+}
+function setPay(o, v) { if (v) o.pay = v; else delete o.pay; }
+function fixedPay(x) {   // 고정지출 줄에 정해 둔 지불방법 → 없으면 그 항목에 마지막으로 쓴 것
+  if (x.pay) return x.pay;
+  let last = null;
+  (loadData().transactions || []).forEach(t => { if (t.type === 'expense' && t.category === x.name && t.pay && (!last || t.date > last.date)) last = t; });
+  return last ? last.pay : '';
+}
+// 카테고리 탭 고정지출 줄: 그 달 내역에 적고, 이번 달 이후면 다음 달 자동 등록에도 씀
+function setFixedPay(el) {
+  const v = payPick(el); if (v === null) return;
+  const name = el.dataset.name, ym = catMonth, data = loadData();
+  const mine = data.transactions.filter(t => t.type === 'expense' && t.category === name && (t.date || '').slice(0, 7) === ym);
+  if (mine.length) { mine.forEach(t => setPay(t, v)); saveData(data); }
+  if (ym >= toYM(new Date()) || !mine.length) {
+    const all = loadAnnual(), rows = ((all[ym.slice(0, 4)] || {}).fixed || []).filter(x => x.name === name);
+    if (rows.length) { rows.forEach(x => setPay(x, v)); saveAnnual(all); }
+  }
+  renderAll();
+}
+// 구독 탭 달별 목록: 구독에 저장(다음 달에도 씀) + 그 달 이후 내역에 반영
+function setSubPay(el) {
+  const v = payPick(el); if (v === null) return;
+  const subs = loadSubs(), x = subs.find(k => k.id === el.dataset.id); if (!x) return;
+  setPay(x, v); saveSubs(subs);
+  const data = loadData(); let n = 0;
+  data.transactions.forEach(t => { if (t._subId === x.id && (t.date || '').slice(0, 7) >= el.dataset.ym) { setPay(t, v); n++; } });
+  if (n) saveData(data);
+  renderTab6();
+}
+
 // 새 내역을 저장할 때: 같은 달 같은 항목으로 '미리 넣어 둔 고정지출'이 있으면 바꿀지 물어봄 (두 번 빠지는 것 방지)
 function saveNewTx(data) {
   const prev = new Set((loadData().transactions || []).map(t => t.id)), hit = {};
@@ -2587,7 +2661,8 @@ function saveNewTx(data) {
   Object.keys(hit).forEach(k => {
     const h = hit[k], pSum = h.plan.reduce((a, x) => a + x.amount, 0);
     if (confirm("'" + h.name + "'은(는) " + parseInt(h.ym.slice(5)) + '월 고정지출로 ' + formatKRW(pSum) + '을 미리 넣어 뒀어요.\n방금 입력한 ' + formatKRW(h.amt) + '으로 바꿀까요?\n\n[확인] 바꾸기 (미리 넣은 건 지워요)\n[취소] 둘 다 두기')) {
-      const del = new Set(h.plan.map(x => x.id));
+      const del = new Set(h.plan.map(x => x.id)), pp = (h.plan.find(x => x.pay) || {}).pay;
+      if (pp) data.transactions.forEach(t => { if (!prev.has(t.id) && !t._plan && !t.pay && t.type === 'expense' && t.category === h.name && (t.date || '').slice(0, 7) === h.ym) t.pay = pp; });   // 미리 정한 지불방법 이어받기
       data.transactions = data.transactions.filter(x => !del.has(x.id));
     }
   });
@@ -2874,6 +2949,8 @@ function init() {
 
 function setType(type, useDefault) {
   currentType = type;
+  document.getElementById('inputPayWrap').style.display = type === 'income' ? 'none' : '';
+  fillPaySelect('inputPay', document.getElementById('inputPay').value);
   document.getElementById('btnIncome').className  = 'type-btn' + (type === 'income'  ? ' active-income'  : '');
   document.getElementById('btnExpense').className = 'type-btn' + (type === 'expense' ? ' active-expense' : '');
   document.getElementById('btnSaving').className  = 'type-btn' + (type === 'saving'  ? ' active-saving'  : '');
@@ -2929,7 +3006,8 @@ function addTransaction() {
   if (!amount || amount <= 0) { alert('금액을 입력해주세요.'); return; }
 
   const data = loadData();
-  data.transactions.push({ id: String(Date.now()), date, type: currentType, category, amount, memo });
+  const pay = currentType === 'income' ? '' : document.getElementById('inputPay').value;
+  data.transactions.push({ id: String(Date.now()), date, type: currentType, category, amount, memo, ...(pay && pay !== '__new__' ? { pay } : {}) });
   saveNewTx(data);
   if (memo) learnBudgetItem(memo, document.getElementById('inputGroup').value, category);
 
@@ -2946,6 +3024,7 @@ function addTransaction() {
 
   document.getElementById('inputAmount').value = '';
   document.getElementById('inputMemo').value = '';
+  fillPaySelect('inputPay', '');
 
   // 입력한 달로 이동
   currentMonth = date.slice(0, 7);
@@ -3027,7 +3106,7 @@ function txSearchRun(reset) {
   if (!raw) { box.innerHTML = '<div style="font-size:12px;color:var(--text2);padding:8px 2px">찾고 싶은 글자를 입력하세요. 모든 달의 내역에서 찾아요. (띄어쓰기로 여러 단어를 쓰면 모두 들어간 내역만 보여요)</div>'; return; }
   const toks = raw.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (loadData().transactions || []).filter(t => {
-    const hay = ((t.memo || '') + ' ' + (t.category || '') + ' ' + t.amount + ' ' + (t.amount || 0).toLocaleString('ko-KR') + ' ' + (t.date || '')).toLowerCase();
+    const hay = ((t.memo || '') + ' ' + (t.category || '') + ' ' + t.amount + ' ' + (t.amount || 0).toLocaleString('ko-KR') + ' ' + (t.date || '') + ' ' + (t.pay || '')).toLowerCase();
     return toks.every(k => hay.indexOf(k) >= 0);
   }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || 0);
   if (!hit.length) { box.innerHTML = '<div style="font-size:13px;color:var(--text2);padding:10px 2px">\'' + iaEsc(raw) + '\'이(가) 들어간 내역이 없어요.</div>'; return; }
@@ -3046,7 +3125,7 @@ function txSearchRun(reset) {
   const show = hit.slice(0, _tsLimit);
   box.innerHTML = '<div class="ts-sum">\'' + iaEsc(raw) + '\' <b>' + hit.length + '건</b> · ' + Object.keys(months).length + '개월에 걸쳐 있어요<br>' + parts.join(' · ') + (dupN ? '<br><span class="ts-dup">⚠️ 날짜·항목·메모·금액이 똑같은 내역이 ' + dupN + '건 있어요 (중복 입력인지 확인하세요)</span>' : '') + '</div>' +
     show.map(t => '<div class="ts-item" onclick="openEditModal(\'' + t.id + '\')" title="눌러서 수정"><span class="ts-d">' + (t.date || '').slice(0, 4) + '<br>' + (t.date || '').slice(5).replace('-', '.') + '</span>' +
-      '<span class="ts-m"><b>' + mark(t.memo || '(메모 없음)') + '</b>' + (dupCnt[dupKey(t)] > 1 ? ' <span class="ts-dup">⚠️ 중복?</span>' : '') + '<small>' + mark(t.category) + ' · <a href="javascript:void(0)" onclick="event.stopPropagation();txSearchGoMonth(\'' + (t.date || '').slice(0, 7) + '\')" style="color:var(--accent)">' + parseInt((t.date || '').slice(5, 7)) + '월 보기</a></small></span>' +
+      '<span class="ts-m"><b>' + mark(t.memo || '(메모 없음)') + '</b>' + (dupCnt[dupKey(t)] > 1 ? ' <span class="ts-dup">⚠️ 중복?</span>' : '') + '<small>' + mark(t.category) + (t.pay ? ' · 💳 ' + mark(t.pay) : '') + ' · <a href="javascript:void(0)" onclick="event.stopPropagation();txSearchGoMonth(\'' + (t.date || '').slice(0, 7) + '\')" style="color:var(--accent)">' + parseInt((t.date || '').slice(5, 7)) + '월 보기</a></small></span>' +
       '<span class="ts-a" style="color:' + (colorOf[t.type] || 'inherit') + '">' + (signOf[t.type] || '') + t.amount.toLocaleString('ko-KR') + '원</span><button class="ts-del" title="삭제" onclick="event.stopPropagation();txSearchDel(\'' + t.id + '\')">✕</button></div>').join('') +
     (hit.length > show.length ? '<button class="ts-more" onclick="txSearchMore()">더 보기 (' + (hit.length - show.length) + '건 남음)</button>' : '');
 }
@@ -3206,7 +3285,7 @@ function renderTab1() {
             <span class="tx-amount">${t.type === 'income' ? '+' : t.type === 'saving' ? '↓' : '-'}${formatKRW(t.amount)}</span>
           </div>
           <div class="tx-bottom">
-            <span class="tx-memo">${badge}${t.category}${t._plan ? ' <span class="plan-tag">⏳ 확인 전</span>' : ''}</span>
+            <span class="tx-memo">${badge}${t.category}${t._plan ? ' <span class="plan-tag">⏳ 확인 전</span>' : ''}${t.pay ? ' <span class="pay-tag">💳 ' + iaEsc(t.pay) + '</span>' : ''}</span>
           </div>
         </div>
         ${!selectMode ? `
@@ -4374,6 +4453,7 @@ function exportExcel(mode) {
     '그룹':   t.type === 'expense' ? (getCategoryGroup(t.category) || '') : '수입',
     '항목':   t.category || '',
     '메모':   t.memo || '',
+    '지불방법': t.pay || '',
     '금액':   t.type === 'income' ? t.amount : -t.amount,
   }));
 
@@ -4390,7 +4470,7 @@ function exportExcel(mode) {
 
   // 열 너비 설정
   ws['!cols'] = [
-    { wch: 12 }, { wch: 6 }, { wch: 8 }, { wch: 16 }, { wch: 20 }, { wch: 14 }
+    { wch: 12 }, { wch: 6 }, { wch: 8 }, { wch: 16 }, { wch: 20 }, { wch: 14 }, { wch: 14 }
   ];
 
   const wb = XLSX.utils.book_new();
@@ -4730,6 +4810,7 @@ function openEditModal(id) {
   document.getElementById('editDate').value   = t.date;
   document.getElementById('editAmount').value = fmtN(t.amount);
   document.getElementById('editMemo').value   = t.memo || '';
+  fillPaySelect('editPay', t.pay);
   const grpKey = getCategoryBudgetKey(t.category, t.type);
   setEditType(t.type, grpKey, t.category);
 
@@ -4747,6 +4828,7 @@ function closeEditModalOutside(e) {
 
 function setEditType(type, selGroup, selItem) {
   editType = type;
+  document.getElementById('editPayWrap').style.display = type === 'income' ? 'none' : '';
   document.getElementById('editBtnIncome').className  = 'type-btn' + (type === 'income'  ? ' active-income'  : '');
   document.getElementById('editBtnExpense').className = 'type-btn' + (type === 'expense' ? ' active-expense' : '');
   document.getElementById('editBtnSaving').className  = 'type-btn' + (type === 'saving'  ? ' active-saving'  : '');
@@ -4784,6 +4866,7 @@ function saveEdit() {
 
   const keepCat = cat || data.transactions[idx].category;   // 선택지에 없는 옛 항목이면 원래 항목 유지
   data.transactions[idx] = { ...data.transactions[idx], date, amount, type: editType, category: keepCat, memo };
+  setPay(data.transactions[idx], editType === 'income' ? '' : document.getElementById('editPay').value);
   saveData(data);
   if (memo) learnBudgetItem(memo, document.getElementById('editGroup').value, cat);
   closeEditModal();
@@ -6007,7 +6090,7 @@ function toggleFixedItem(itemName, amount, dateInputId) {
     const now = new Date();
     const date = (di && di.value) ? di.value
       : (ym === toYM(now) ? toLocalYMD(now) : ym + '-01');
-    data.transactions.push({ id: String(Date.now()), date, type: 'expense', category: itemName, amount: amt, memo: itemName });
+    data.transactions.push({ id: String(Date.now()), date, type: 'expense', category: itemName, amount: amt, memo: itemName, pay: fixedPay((((loadAnnual()[ym.slice(0, 4)] || {}).fixed || []).find(x => x.name === itemName)) || { name: itemName }) || undefined });
   }
   saveData(data);
   renderAll();
@@ -6196,10 +6279,10 @@ function subsMonthDetailHtml(plan) {
   const list = loadSubs().filter(s => subPaysInMonth(s, m, y)).sort((a, b) => (parseInt(a.payDay) || 0) - (parseInt(b.payDay) || 0) || b.amount - a.amount);
   const nowYM = toYM(new Date());
   const added = new Set((loadData().transactions || []).filter(t => t.type === 'expense' && (t.date || '').slice(0, 7) === ym && t._subId).map(t => t._subId));
-  const tot = list.reduce((a, s) => a + s.amount, 0);
+  const tot = list.reduce((a, s) => a + s.amount, 0), payList = payMethods();
   const rows = list.map(s => {
     const st = ym > nowYM ? '<span style="color:var(--text2)">예정</span>' : added.has(s.id) ? '<span style="color:#3fb950">✅ 내역에 입력됨</span>' : '<span style="color:#e2b96b">⏳ 내역 미입력</span>';
-    return '<div class="sb-row"><label class="sb-ck"><input type="checkbox" aria-label="' + iaEsc(s.name) + ' 돈 빠져나감 확인" ' + (subPaidIn(s, ym) ? 'checked ' : '') + 'onchange="subTogglePaid(\'' + s.id + '\',\'' + ym + '\',this.checked)"><span><b>' + iaEsc(s.name) + '</b> <small>' + (s.payDay || '-') + '일 · ' + (cyc[s.cycle] || '') + (s.renew && s.endDate && ym > s.endDate ? ' · 🔁 계속 구독으로 갱신' : '') + '</small></span></label><span style="text-align:right"><b>' + formatKRW(s.amount) + '</b><br><small>' + st + '</small></span></div>';
+    return '<div class="sb-row"><label class="sb-ck"><input type="checkbox" aria-label="' + iaEsc(s.name) + ' 돈 빠져나감 확인" ' + (subPaidIn(s, ym) ? 'checked ' : '') + 'onchange="subTogglePaid(\'' + s.id + '\',\'' + ym + '\',this.checked)"><span><b>' + iaEsc(s.name) + '</b> <small>' + (s.payDay || '-') + '일 · ' + (cyc[s.cycle] || '') + (s.renew && s.endDate && ym > s.endDate ? ' · 🔁 계속 구독으로 갱신' : '') + '</small></span></label><select class="pay-sel" aria-label="' + iaEsc(s.name) + ' 지불방법" data-id="' + s.id + '" data-ym="' + ym + '" data-cur="' + iaEsc(s.pay || '') + '"  onchange="setSubPay(this)">' + payOptions(s.pay || '', payList) + '</select><span style="text-align:right"><b>' + formatKRW(s.amount) + '</b><br><small>' + st + '</small></span></div>';
   }).join('');
   return '<div class="sb-detail"><div style="font-weight:700;margin-bottom:4px">📅 ' + y + '년 ' + m + '월 구독 ' + list.length + '개 · ' + formatKRW(tot) + '</div>' + (list.length ? '<div style="font-size:11px;color:var(--text2);margin-bottom:4px">☑️ 통장·카드에서 빠져나간 걸 확인하면 체크 · 확인 <b>' + list.filter(s => subPaidIn(s, ym)).length + '/' + list.length + '</b></div>' : '') + (rows || '<div style="font-size:12px;color:var(--text2)">이 달에 나가는 구독이 없어요.</div>') + '</div>';
 }
@@ -6367,7 +6450,7 @@ function autoAddSubscriptions() {
       category: '구독서비스',
       amount: s.amount,
       memo: s.name,
-      _subId: s.id,
+      _subId: s.id, pay: s.pay,
     });
   });
 
@@ -6396,7 +6479,7 @@ function autoAddFixed() {
     r.autoYm = ym; marked = true;
     if (has.has(r.name)) return;                                // 이미 입력한 항목은 건너뜀
     const day = Math.min(r.payDay || suggestPayDay(r.name) || 1, maxDay);
-    data.transactions.push({ id: String(Date.now() + Math.random()), date: ym + '-' + String(day).padStart(2, '0'), type: 'expense', category: r.name, amount: amt, memo: r.name, _plan: true });
+    data.transactions.push({ id: String(Date.now() + Math.random()), date: ym + '-' + String(day).padStart(2, '0'), type: 'expense', category: r.name, amount: amt, memo: r.name, _plan: true, pay: fixedPay(r) || undefined });
     has.add(r.name); added++;
   });
   if (added) saveData(data);
@@ -6758,7 +6841,7 @@ function addSubToHistory(idx) {
     category: '구독서비스',
     amount: s.amount,
     memo: s.name,
-    _subId: s.id,
+    _subId: s.id, pay: s.pay,
   });
   saveData(data);
   renderTab6();
@@ -6793,7 +6876,7 @@ function addAllSubsToHistory() {
       category: '구독서비스',
       amount: s.amount,
       memo: s.name,
-      _subId: s.id,
+      _subId: s.id, pay: s.pay,
     });
   });
 
@@ -7929,7 +8012,7 @@ function renderBudgetBars() {
     + (d.debtRepay||[]).reduce((s,r) => s + evalFormula(r.formula), 0)) / getEffectiveMonths());
   const { saving: savingActual } = calcSummary(getMonthTx(catMonth));
 
-  const _subMap = subMapById();
+  const _subMap = subMapById(), _payList = payMethods();
   const fxs = fixedStatus(catMonth);
   const fxUp = fxs.upcoming.length ? '<br><span style="color:var(--text2)">⏳ 아직 결제일 전: ' + fxs.upcoming.map(fxLabel).join(', ') + '</span>' : '';
   const fxHtml = fxs.total ? (fxs.missing.length
@@ -8007,7 +8090,9 @@ function renderBudgetBars() {
           </label>
           <span class="budget-item-amt" style="${iOver?'color:#f85149':''}'">${iAmt}</span>
         </div>
-        ${isFixed ? `<div class="fixed-date-row">📅 ${dateInput}${mineTx.length === 1 ? ` <button class="fx-amt" onclick="_iaEditing=false;openEditModal('${mineTx[0].id}')">✏️ 금액 수정</button>` : ''}${waitN ? ` <span class="plan-tag">⏳ 확인 전${mineTx.length > 1 ? ' ' + waitN + '/' + mineTx.length : ''}</span>` : ''}</div>` : ''}
+        ${isFixed ? `<div class="fixed-date-row">📅 ${dateInput}${mineTx.length === 1 ? ` <button class="fx-amt" onclick="_iaEditing=false;openEditModal('${mineTx[0].id}')">✏️ 금액 수정</button>` : ''}${waitN ? ` <span class="plan-tag">⏳ 확인 전${mineTx.length > 1 ? ' ' + waitN + '/' + mineTx.length : ''}</span>` : ''}<div class="pay-line">💳 ${mineTx.length > 1 || mineTx.some(t => t._subId)
+          ? ([...new Set(mineTx.map(t => t.pay).filter(Boolean))].map(v => `<span class="pay-tag">${iaEsc(v)}</span>`).join(' ') || '지불방법 미정') + ` <small>(${mineTx.some(t => t._subId) ? '구독 탭' : '내역 탭'}에서 하나씩 정해요)</small>`
+          : `<select class="pay-sel" aria-label="${iaEsc(r.name)} 지불방법" data-name="${iaEsc(r.name)}" data-cur="${iaEsc((existTx ? existTx.pay : fixedPay(r)) || '')}" onchange="setFixedPay(this)">${payOptions((existTx ? existTx.pay : fixedPay(r)) || '', _payList)}</select>`}</div></div>` : ''}
         <div class="budget-bar-bg" style="height:4px">
           <div class="budget-bar" style="width:${iPct}%;background:${iBar}"></div>
         </div>

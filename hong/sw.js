@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v120';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '고정지출을 달마다 미리 등록하고 카테고리 탭에서 빠져나갔는지 체크, 연동 중 자동 등록이 사라지던 오류 수정';
+const CACHE_NAME = 'gagyebu-hong-v121';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '지불방법 칸 추가(내역·고정지출·구독), 새로 입력한 지불방법은 목록에 남아요';
 
 // 설치
 self.addEventListener('install', (e) => {
