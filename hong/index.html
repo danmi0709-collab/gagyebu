@@ -2236,7 +2236,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v117'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v118'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3516,7 +3516,6 @@ function scNextYearHtml(R) {
   const fmt = (a, sp) => sp ? iaMan(a) : '월 ' + iaMan(a / 12);
   return '<div style="margin-top:12px"><div style="font-size:12px;color:var(--text2);margin-bottom:2px">📅 <b style="color:var(--text)">' + (R.year + 1) + '년 연예산 이렇게 바꿔 보세요</b> (올해 쓴 만큼 기준, 큰 차이 순)</div>' +
     rows.map(x => '<div class="sc-item"><span>' + x.name + '</span><span>' + fmt(x.oldA, x.isSp) + ' → <b>' + fmt(x.newA, x.isSp) + '</b> <b style="color:' + (x.d > 0 ? '#f85149' : '#3fb950') + '">' + (x.d > 0 ? '+' : '−') + iaMan(Math.abs(x.d)) + '</b></span></div>').join('') +
-    '<div class="ia-actions" style="margin-top:6px"><button class="ia-fill-btn" onclick="iaOpenPrefill()">📥 ' + (R.year + 1) + '년 연예산에 한 번에 채우기 창 열기</button></div>' +
     '<div style="font-size:11px;color:var(--text2)">한 번에 크게 쓴 항목(예: 가전 구입)은 월 평균이 실제보다 커 보일 수 있어요. 채우기 전에 한 번 훑어보세요.</div></div>';
 }
 // 5) 연예산에 없는 항목 정리: 새 항목으로 추가하거나 비슷한 항목에 합치기
@@ -3746,8 +3745,7 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
   return iaScheduledHtml(rows, nowYM, isCurrentMonth) + iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) + iaSuspectHtml(txs) + '<div class="analysis-card">' +
     '<div class="analysis-card-title">🔎 항목별 분석 <span style="font-weight:400;font-size:11px;color:var(--text2)">항목을 누르면 아래에 자세히 나와요</span></div>' +
     orphHtml +
-    '<div class="ia-actions"><button class="ia-fill-btn" onclick="iaOpenPrefill()">📥 ' + (ay + 1) + '년 연예산에 추천 예산 한 번에 채우기</button>' +
-      (localStorage.getItem(IA_BACKUP_KEY) ? '<button class="ia-undo-btn" onclick="iaUndoPrefill()">↩ 방금 채운 것 되돌리기</button>' : '') + '</div>' +
+    (localStorage.getItem(IA_BACKUP_KEY) ? '<div class="ia-actions"><button class="ia-undo-btn" onclick="iaUndoPrefill()">↩ 방금 채운 것 되돌리기</button></div>' : '') +
     '<div class="ia-list">' + listHtml + '</div>' +
     '<div class="ia-detail">' +
       '<div class="ia-h">' + r.name + ' 한눈에 보기</div>' +
