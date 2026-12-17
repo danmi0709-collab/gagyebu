@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v105';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '연예산 성적표(분석 탭) + 항목별 맞춤/초과 판정(연예산 탭)';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v106';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '성적표에 달별 칸·내년 예산 제안·연예산에 없는 항목 정리 추가';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
