@@ -629,6 +629,9 @@
   .yr-pd-sel { padding:6px 2px !important; font-size:12px; }
   .yr-item-row .yr-calc-hint { display:none; }   /* 금액이 같은 줄에 있어서 보조 계산 줄은 모든 항목에서 숨김 */
   .yr-payday-row { grid-column:1/-1; font-size:11px; color:var(--text2); margin:-2px 0 6px; } .yr-payday-row small { color:var(--text2); }
+  .yr-result { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+  .yr-ly { font-size: 10px; color: var(--text2); font-weight: 400; white-space: nowrap; }
+  .yr-ly-row { grid-column: 1 / -1; text-align: right; margin-top: -2px; }
   .yr-calc-hint { font-size: 11px; color: var(--accent); margin: -3px 0 5px; grid-column: 1 / -1; min-height: 15px; }
   .yr-bar-bg { background: var(--card2); border-radius: 4px; height: 6px; overflow: hidden; margin: 4px 0; }
   .yr-bar    { height: 6px; border-radius: 4px; }
@@ -2200,7 +2203,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v108'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v109'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -6675,6 +6678,21 @@ function updateYrHint(section, id) {
   if (inp && hint) hint.textContent = getFormulaHint(inp.value);
 }
 
+// 작년(현재 보는 해의 전년) 실제 지출: 항목별 합계와 월평균. 작년 기록이 중간에 시작됐으면 그 달부터 나눠요.
+function yrLastYear(name) {
+  const y = currentYear - 1, map = iaSpentMap(), pre = String(y);
+  const sp = map[name]; if (!sp) return null;
+  let total = 0; Object.keys(sp).forEach(ym => { if (ym.slice(0, 4) === pre) total += sp[ym]; });
+  if (!(total > 0)) return null;
+  let first = 13; Object.keys(map).forEach(n => Object.keys(map[n]).forEach(ym => { if (ym.slice(0, 4) === pre) first = Math.min(first, parseInt(ym.slice(5))); }));
+  const bi = iaBudgetItems(y), from = Math.max(bi.start, first === 13 ? 1 : first), months = Math.max(1, bi.end - from + 1);
+  return { total: total, avg: total / months, months: months };
+}
+function yrLastYearTag(name, isSp) {
+  const L = yrLastYear(name); if (!L) return '';
+  const t = isSp ? '작년 합계 ' + iaMan(L.total) : '작년 월 ' + iaMan(L.avg) + (L.months < 12 ? ' (' + L.months + '개월)' : '');
+  return '<small class="yr-ly" title="작년(' + (currentYear - 1) + '년) 실제로 쓴 돈: 합계 ' + L.total.toLocaleString('ko-KR') + '원 · ' + L.months + '개월 기준 월평균 ' + Math.round(L.avg).toLocaleString('ko-KR') + '원">' + t + '</small>';
+}
 function renderYrRows(rows, section) {
   if (!rows.length) return '<div style="font-size:12px;color:var(--text2);padding:6px 0">항목을 추가해주세요</div>';
   return rows.map(row => {
@@ -6696,7 +6714,7 @@ function renderYrRows(rows, section) {
         <option value="">-월-</option>
         ${[...Array(12)].map((_,i)=>`<option value="${i+1}" ${row.month==i+1?'selected':''}>${i+1}월</option>`).join('')}
       </select>` : `
-      <span class="yr-result">${amt ? formatKRW(amt) : '-'}</span>`}
+      <span class="yr-result">${amt ? formatKRW(amt) : '-'}${yrLastYearTag(row.name, false)}</span>`}
       <button class="yr-del-btn" onclick="delYrRow('${section}','${row.id}')">✕</button>
       ${hint ? `<div id="yr-h-${row.id}" class="yr-calc-hint">${hint}</div>` : `<div id="yr-h-${row.id}" class="yr-calc-hint"></div>`}
 
@@ -7327,6 +7345,7 @@ function renderTab4() {
       <button class="yr-mo-toggle${sorted.length?' set':''}" title="${monthLabel}" onclick="toggleYrMoPicker('${row.id}')">📅 ${shortLabel} ${isOpen?'▴':'▾'}</button>
       <button class="yr-del-btn" onclick="delYrRow('special','${row.id}')">✕</button>
       ${isOpen ? `<div class="yr-months-picker" title="${monthLabel}">${monthBtns}</div>` : ''}
+      ${(function () { const t = yrLastYearTag(row.name, true); return t ? '<div class="yr-ly-row">' + t + '</div>' : ''; })()}
     </div>`;
   });
   document.getElementById('yr-special-list').innerHTML =
