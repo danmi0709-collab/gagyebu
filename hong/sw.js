@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v109';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '연예산 탭: 항목 옆에 작년 월평균을 작게 참고로 표시';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v110';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '항목 이름을 바꿀 때 그 해·그 종류 내역만 바꾸고 되돌리기 추가';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {

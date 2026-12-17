@@ -2203,7 +2203,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v109'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v110'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -6586,6 +6586,31 @@ function itemNameUsage(name) {
   const mm = loadMerchantMem(); Object.keys(mm).forEach(k => { if (mm[k] === name) mer++; });
   return { tx: tx, learn: learn, mer: mer, total: tx + learn + mer };
 }
+// 연예산 항목 이름을 바꿀 때: 그 해·그 종류(수입/지출)의 내역만 새 이름으로. 다른 해 내역과 자동 인식 기록은 그대로 둬요.
+const RENAME_BACKUP_KEY = 'my_rename_backup';
+function scopedTxMatch(t, oldName, year, type) { return t.category === oldName && (t.date || '').slice(0, 4) === String(year) && (t.type === type); }
+function renameInYear(oldName, newName, year, type) {
+  const data = loadData(), ids = [];
+  (data.transactions || []).forEach(t => { if (scopedTxMatch(t, oldName, year, type)) { t.category = newName; ids.push(t.id); } });
+  if (ids.length) { saveData(data); localStorage.setItem(RENAME_BACKUP_KEY, JSON.stringify({ from: oldName, to: newName, ids: ids, year: year, type: type })); try { invalidateGroupCache(); } catch (e) {} }
+  return ids.length;
+}
+function undoRename() {
+  let b; try { b = JSON.parse(localStorage.getItem(RENAME_BACKUP_KEY) || 'null'); } catch (e) { b = null; }
+  if (!b) return;
+  const data = loadData(), set = {}; b.ids.forEach(id => set[id] = 1);
+  let n = 0; (data.transactions || []).forEach(t => { if (set[t.id] && t.category === b.to) { t.category = b.from; n++; } });
+  if (n) saveData(data);
+  localStorage.removeItem(RENAME_BACKUP_KEY);
+  try { invalidateGroupCache(); } catch (e) {}
+  showToast("↩ 내역 " + n + "건을 '" + b.from + "'(으)로 되돌렸어요", '#4285f4');
+  renderTab4(); try { renderAll(); } catch (e) {}
+}
+function renameUndoHtml() {
+  let b; try { b = JSON.parse(localStorage.getItem(RENAME_BACKUP_KEY) || 'null'); } catch (e) { b = null; }
+  if (!b) return '';
+  return '<div class="yr-judge-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>방금 이름을 바꾼 내역 ' + b.ids.length + '건 (' + b.year + '년 ' + iaEsc(b.from) + ' → ' + iaEsc(b.to) + ')</span><button class="ia-undo-btn" onclick="undoRename()">↩ 되돌리기</button></div>';
+}
 function renameItemEverywhere(oldName, newName) {
   const r = { tx: 0, learn: 0, mer: 0 };
   if (!oldName || !newName || oldName === newName) return r;
@@ -6639,10 +6664,11 @@ function saveYrRow(section, id) {
   // 이름을 바꿨으면 → 이미 입력한 내역·자동 인식 기록도 새 이름으로 바꿀지 물어봄
   const newName = row.name.trim();
   if (oldName && newName && oldName !== newName) {
-    const u = itemNameUsage(oldName);
-    if (u.total > 0 && confirm("'" + oldName + "' → '" + newName + "' 로 이름을 바꿨어요.\n\n이미 입력한 내역 " + u.tx + "건과 자동 인식 기록도 새 이름으로 바꿀까요?\n(안 바꾸면 옛 내역이 연예산과 따로 놀고, 자동 인식이 안 돼요)\n\n[확인] 같이 바꾸기   [취소] 이름만 바꾸기")) {
-      const r = renameItemEverywhere(oldName, newName);
-      showToast('✅ 내역 ' + r.tx + '건과 자동 인식 기록을 새 이름으로 바꿨어요', '#4285f4');
+    const rType = section === 'income' ? 'income' : 'expense';
+    const cnt = (loadData().transactions || []).filter(t => scopedTxMatch(t, oldName, currentYear, rType)).length;
+    if (cnt > 0 && confirm("'" + oldName + "' → '" + newName + "' 로 이름을 바꿨어요.\n\n" + currentYear + "년에 입력한 " + (rType === 'income' ? '수입' : '지출') + " 내역 " + cnt + "건도 새 이름으로 바꿀까요?\n(다른 해 내역은 그대로 둬요. 바꾼 뒤 연예산 탭에서 되돌릴 수 있어요)\n\n[확인] 같이 바꾸기   [취소] 이름만 바꾸기")) {
+      const n = renameInYear(oldName, newName, currentYear, rType);
+      showToast('✅ ' + currentYear + '년 내역 ' + n + '건을 새 이름으로 바꿨어요 (연예산 탭 위쪽에서 되돌릴 수 있어요)', '#4285f4');
     }
   }
   renderTab4();
@@ -7196,7 +7222,7 @@ function renderTab4() {
   // % 계산 (수입 기준)
   const pct = v => incomeTotal > 0 ? Math.round(v / incomeTotal * 100) : 0;
 
-  document.getElementById('yr-judge').innerHTML = yrJudgeHtml(currentYear);
+  document.getElementById('yr-judge').innerHTML = renameUndoHtml() + yrJudgeHtml(currentYear);
 
   // 요약
   document.getElementById('yr-summary').innerHTML = `
