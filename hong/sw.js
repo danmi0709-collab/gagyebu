@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v110';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '항목 이름을 바꿀 때 그 해·그 종류 내역만 바꾸고 되돌리기 추가';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v111';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '월/연 단위 구분, 이달의 비정기 지출 카드, 이상 지출에서 정해진 달 지출 제외';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {

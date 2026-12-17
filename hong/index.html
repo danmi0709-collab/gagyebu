@@ -622,7 +622,8 @@
   .yr-summary-highlight .label { font-size: 12px; color: var(--text2); }
   .yr-summary-highlight .val   { font-size: 16px; font-weight: 700; color: var(--accent); }
   .yr-formula-hint { font-size: 10px; color: var(--text2); margin-bottom: 6px; }
-  .yr-item-row.has-auto { grid-template-columns: auto 1fr 1fr auto auto; } .yr-col-head.has-auto { grid-template-columns: 18px 1fr 1fr auto; }
+  .yr-item-row.has-auto { grid-template-columns: auto 1fr 1fr auto auto auto; } .yr-col-head.has-auto { grid-template-columns: 18px 1fr 1fr 40px auto; }
+  .yr-unit-sel { width: 42px; padding: 6px 2px !important; font-size: 12px; }
   .yr-au-chk { width:17px; height:17px; accent-color:var(--accent); cursor:pointer; margin:0; }
   .yr-auto-note { font-size:12px; line-height:1.7; color:var(--text2); background:var(--card2); border-radius:10px; padding:8px 12px; margin:0 0 10px; }
   .yr-item-row.has-pay { grid-template-columns: 58px 1fr 1fr auto auto; } .yr-col-head.has-pay { grid-template-columns: 58px 1fr 1fr auto; }
@@ -1965,7 +1966,7 @@
 
   <!-- 예산 기간 피커 -->
   <div id="yr-period-picker"></div>
-  <div class="yr-auto-note">🔄 <b>자동 조정</b>: 항목 앞 칸을 체크하면, 많이 쓴 달 다음엔 한도가 줄고 적게 쓰면 늘어요. 연예산 숫자는 그대로예요. (변동·교육·활동지출 항목)<br>📅 <b>결제일</b>: 고정비 줄 맨 앞 칸이에요. 정하면 결제일이 지난 고정비만 미체크로 알려 줘요. 비워 두면 마지막 입력일로 자동 채워져요.</div>
+  <div class="yr-auto-note">🔄 <b>자동 조정</b>: 항목 앞 칸을 체크하면, 많이 쓴 달 다음엔 한도가 줄고 적게 쓰면 늘어요. 연예산 숫자는 그대로예요. (변동·교육·활동지출 항목)<br>📅 <b>결제일</b>: 고정비 줄 맨 앞 칸이에요. 정하면 결제일이 지난 고정비만 미체크로 알려 줘요. 비워 두면 마지막 입력일로 자동 채워져요.<br>📆 <b>월/연</b>: 변동·교육·활동 줄의 작은 칸이에요. <b>월</b>은 매달 정해 두고 조절하는 돈(학원비·외식비), <b>연</b>은 1년에 몇 번 쓰는 돈(책·미용·옷)이에요. 연으로 하면 달 몫 없이 <b>올해 합계</b>로 보고, 80%·100%가 되면 색으로 알려요.</div>
 
   <div id="yr-judge"></div>
 
@@ -2011,7 +2012,7 @@
       <button class="yr-add-btn" onclick="addYrRow('variable')">+ 항목 추가</button>
     </div>
     <div class="yr-col-head has-auto">
-      <span title="자동 조정">🔄</span><span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
+      <span title="자동 조정">🔄</span><span>항목</span><span>수식 (결과=연합계)</span><span title="월: 매달 쓰는 돈 · 연: 1년에 몇 번 쓰는 돈">월/연</span><span>연합계</span>
     </div>
     <div id="yr-variable-list"></div>
     <div class="yr-total-row">
@@ -2027,7 +2028,7 @@
       <button class="yr-add-btn" onclick="addYrRow('edu')">+ 항목 추가</button>
     </div>
     <div class="yr-col-head has-auto">
-      <span title="자동 조정">🔄</span><span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
+      <span title="자동 조정">🔄</span><span>항목</span><span>수식 (결과=연합계)</span><span title="월: 매달 쓰는 돈 · 연: 1년에 몇 번 쓰는 돈">월/연</span><span>연합계</span>
     </div>
     <div id="yr-edu-list"></div>
     <div class="yr-total-row">
@@ -2059,7 +2060,7 @@
       <button class="yr-add-btn" onclick="addYrRow('activity')">+ 항목 추가</button>
     </div>
     <div class="yr-col-head has-auto">
-      <span title="자동 조정">🔄</span><span>항목</span><span>수식 (결과=연합계)</span><span>연합계</span>
+      <span title="자동 조정">🔄</span><span>항목</span><span>수식 (결과=연합계)</span><span title="월: 매달 쓰는 돈 · 연: 1년에 몇 번 쓰는 돈">월/연</span><span>연합계</span>
     </div>
     <div id="yr-activity-list"></div>
     <div class="yr-total-row">
@@ -2203,7 +2204,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v110'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v111'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3271,7 +3272,8 @@ function iaBudgetItems(year) {
     if (!r.name) return;
     const o = items[r.name] || (items[r.name] = { name: r.name, group: grp, sec: sec, annual: 0, months: [] });
     o.annual += evalFormula(r.formula);
-    if (r.autoAdj && sec !== 'special') o.auto = true;
+    if (r.unit === 'year' && ['variable', 'edu', 'activity'].indexOf(sec) >= 0) o.unit = 'year';   // 연 단위: 한 해 합계로만 봄
+    if (r.autoAdj && sec !== 'special' && r.unit !== 'year') o.auto = true;
     if (sec === 'special') {
       const ms = Array.isArray(r.months) ? r.months : (r.month ? [parseInt(r.month)] : []);
       ms.forEach(m => { if (o.months.indexOf(m) < 0) o.months.push(m); });
@@ -3282,8 +3284,9 @@ function iaBudgetItems(year) {
 // 그 달의 월 예산 (연 예산 ÷ 예산 기간 달수, 비정기는 시기에 한 번)
 function iaMonthBudget(it, ym, bi) {
   if (!it) return 0;
+  if (it.unit === 'year') return 0;                       // 연 단위 항목은 달마다 나누지 않아요
   const m = iaMonthNo(ym);
-  if (it.sec === 'special' && it.months.length) return it.months.indexOf(m) >= 0 ? it.annual : 0;
+  if (it.sec === 'special' && it.months.length) return it.months.indexOf(m) >= 0 ? it.annual / it.months.length : 0;   // 여러 달에 내면 연 금액을 나눠요
   if (m < bi.start || m > bi.end) return 0;
   const ov = (loadLimitOv()[bi.year] || {})[it.name];
   const cv = ((loadCarry()[ym] || {})[it.name]) || 0;
@@ -3336,13 +3339,15 @@ function iaYearReport(year) {
     let spent = 0; const o = sp[name] || {};
     Object.keys(o).forEach(ym => { if (ym.slice(0, 4) === String(year)) spent += o[ym]; });
     const isSp = it.sec === 'special' && it.months.length > 0;
+    const isYr = it.unit === 'year';
     let projected;
     if (ended) projected = spent;
     else if (isSp) projected = it.months.some(m => m >= curM) ? Math.max(spent, it.annual) : spent;   // 비정기는 정해진 달에 한 번
+    else if (isYr) projected = spent;                                                                  // 연 단위는 속도로 예상하지 않아요
     else projected = canForecast ? spent / elapsed : spent;
     const over = spent > it.annual;
-    const risk = !over && !ended && !isSp && canForecast && projected > it.annual * 1.05;
-    items.push({ name: name, group: it.group, annual: it.annual, spent: spent, projected: projected, pct: Math.round(spent / it.annual * 100), over: over, risk: risk, isSp: isSp });
+    const risk = !over && !ended && (isYr ? spent >= it.annual * 0.8 : (!isSp && canForecast && projected > it.annual * 1.05));
+    items.push({ name: name, group: it.group, annual: it.annual, spent: spent, projected: projected, pct: Math.round(spent / it.annual * 100), over: over, risk: risk, isSp: isSp, isYr: isYr });
   });
   const sumAnnual = items.reduce((a, r) => a + r.annual, 0);
   const sumSpent = items.reduce((a, r) => a + r.spent, 0);
@@ -3360,7 +3365,7 @@ function iaYearReport(year) {
   for (let m = bi.start; m <= bi.end; m++) {
     const ym = year + '-' + String(m).padStart(2, '0');
     let bud = 0, spd = 0;
-    items.forEach(r => { const it = bi.items[r.name]; bud += iaMonthBudget(it, ym, bi); spd += (sp[r.name] || {})[ym] || 0; });
+    items.forEach(r => { const it = bi.items[r.name]; if (it.unit === 'year') return; bud += iaMonthBudget(it, ym, bi); spd += (sp[r.name] || {})[ym] || 0; });
     const future = year > now.getFullYear() || (year === now.getFullYear() && m > now.getMonth() + 1);
     const cur = year === now.getFullYear() && m === now.getMonth() + 1;
     months.push({ ym: ym, m: m, bud: bud, spd: spd, pct: bud > 0 ? Math.round(spd / bud * 100) : null, future: future, cur: cur, over: bud > 0 ? spd > bud : spd > 0 });
@@ -3416,8 +3421,9 @@ function iaScMonth(ym) { analysisMonth = ym; renderTab2(); }
 function scNextYearHtml(R) {
   if (R.elapsed < 0.75) return '';
   const rows = R.items.map(r => {
-    const newAnnual = r.isSp ? Math.round(r.projected / 10000) * 10000 : Math.round(r.projected / 12 / 10000) * 120000;
-    return { name: r.name, isSp: r.isSp, oldA: r.annual, newA: newAnnual, d: newAnnual - r.annual };
+    const asYear = r.isSp || r.isYr;
+    const newAnnual = asYear ? Math.round(r.projected / 10000) * 10000 : Math.round(r.projected / 12 / 10000) * 120000;
+    return { name: r.name, isSp: asYear, oldA: r.annual, newA: newAnnual, d: newAnnual - r.annual };
   }).filter(x => x.newA > 0 && Math.abs(x.d) >= Math.max(60000, x.oldA * 0.05)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 6);
   if (!rows.length) return '<div style="margin-top:12px;font-size:12px;color:var(--text2)">📅 ' + (R.year + 1) + '년 연예산: 올해 쓴 만큼과 예산이 거의 같아서 바꿀 항목이 없어요 👍</div>';
   const fmt = (a, sp) => sp ? iaMan(a) : '월 ' + iaMan(a / 12);
@@ -3525,7 +3531,7 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
     const avg3 = last3.reduce((a, ym) => a + sum(ym), 0) / last3.length;
     const monthBudget = iaMonthBudget(it, nowYM, bi);
     const recMan = Math.round(avg / 10000);                 // 내년 추천 월 예산 (만원 단위 반올림)
-    const isSp = !!(it && it.sec === 'special');            // 비정기는 월 환산 없이 1년 합계로 추천
+    const isSp = !!(it && (it.sec === 'special' || it.unit === 'year'));   // 비정기·연 단위는 월 환산 없이 1년 합계로 추천
     const recAnnualMan = isSp ? Math.round(avg * 12 / 10000) : recMan * 12;
     const recFormula = recAnnualMan > 0 ? (isSp ? recAnnualMan + '만' : recMan + '만*12') : '';
     return { name: name, it: it, sp: sp, cur: cur, avg: avg, avg3: avg3, monthBudget: monthBudget, recMan: recMan, isSp: isSp, recAnnualMan: recAnnualMan, recFormula: recFormula };
@@ -3589,9 +3595,13 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
 
   // ② 이번 달 vs 연예산
   let q2;
-  if (it && it.annual > 0) {
+  if (it && it.annual > 0 && it.unit === 'year') {
+    let ytd0 = 0; Object.keys(r.sp).forEach(ym => { if (ym.slice(0, 4) === String(ay)) ytd0 += r.sp[ym]; });
+    const rem0 = it.annual - ytd0;
+    q2 = '연예산 <b>' + formatKRW(it.annual) + '</b> (연 단위 항목 — 한 해 합계로 봐요)<br>올해 지금까지 <b>' + formatKRW(ytd0) + '</b> 썼어요 → ' + (rem0 >= 0 ? '<b style="color:#3fb950">' + formatKRW(Math.round(rem0)) + ' 남았어요</b> (' + Math.round(ytd0 / it.annual * 100) + '%)' : '<b style="color:#f85149">' + formatKRW(Math.round(-rem0)) + ' 넘었어요</b>');
+  } else if (it && it.annual > 0) {
     const diff = r.monthBudget - r.cur;
-    q2 = '연예산 <b>' + formatKRW(it.annual) + '</b>' + (it.sec === 'special' && it.months.length ? ' (' + it.months.slice().sort(function (a, b) { return a - b; }).join('·') + '월에 쓰는 비정기 항목)' : ' → 한 달 <b>' + formatKRW(Math.round(r.monthBudget)) + '</b>') + '<br>' +
+    q2 = '연예산 <b>' + formatKRW(it.annual) + '</b>' + (it.sec === 'special' && it.months.length ? ' (' + it.months.slice().sort(function (a, b) { return a - b; }).join('·') + '월에 쓰는 비정기 항목' + (it.months.length > 1 ? ', 한 번에 약 ' + formatKRW(Math.round(it.annual / it.months.length)) : '') + ')' : ' → 한 달 <b>' + formatKRW(Math.round(r.monthBudget)) + '</b>') + '<br>' +
       (isCurrentMonth ? '이번 달 지금까지 ' : getMonthLabel(nowYM) + ' ') + '<b>' + formatKRW(r.cur) + '</b> 썼어요 → ' +
       (r.monthBudget > 0 ? (diff >= 0 ? '<b style="color:#3fb950">' + formatKRW(Math.round(diff)) + ' 남았어요</b> (' + Math.round(r.cur / r.monthBudget * 100) + '%)' : '<b style="color:#f85149">' + formatKRW(Math.round(-diff)) + ' 넘었어요</b> (' + Math.round(r.cur / r.monthBudget * 100) + '%)') : '이 달은 예산이 없는 달이에요');
     if (isCurrentMonth && diff > 0) {
@@ -3608,7 +3618,9 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
     const am = iaMonthNo(nowYM);
     let ytd = 0; for (let m = bi.start; m <= Math.min(am, bi.end); m++) ytd += r.sp[ay + '-' + String(m).padStart(2, '0')] || 0;
     const remain = it.annual - ytd;
-    if (it.sec === 'special' && it.months.length) {
+    if (it.unit === 'year') {
+      q3 = '연 단위 항목이라 한 해 합계로 봐요. 연예산 ' + formatKRW(it.annual) + ' 중 올해 ' + formatKRW(ytd) + ' 썼고 <b>' + (remain >= 0 ? formatKRW(Math.round(remain)) + ' 남았어요' : formatKRW(Math.round(-remain)) + ' 넘었어요') + '</b>' + (remain >= 0 && ytd >= it.annual * 0.8 ? ' <b style="color:#e2b96b">(80%를 넘었어요)</b>' : '') + '.';
+    } else if (it.sec === 'special' && it.months.length) {
       q3 = '비정기 항목이라 ' + it.months.slice().sort(function (a, b) { return a - b; }).join('·') + '월에 써요. 연예산 ' + formatKRW(it.annual) + ' 중 올해 ' + formatKRW(ytd) + ' 썼고 <b>' + formatKRW(Math.round(remain)) + '</b> 남았어요.';
     } else {
       const leftMonths = am < bi.start ? bi.months : Math.max(0, bi.end - am);
@@ -3644,7 +3656,7 @@ function renderItemAnalysis(nowYM, isCurrentMonth) {
       '<br><span style="color:var(--text2)">연예산 칸에 쓸 식: <b>' + r.recFormula + '</b></span>';
   }
 
-  return iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) + iaSuspectHtml(txs) + '<div class="analysis-card">' +
+  return iaScheduledHtml(rows, nowYM, isCurrentMonth) + iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) + iaSuspectHtml(txs) + '<div class="analysis-card">' +
     '<div class="analysis-card-title">🔎 항목별 분석 <span style="font-weight:400;font-size:11px;color:var(--text2)">항목을 누르면 아래에 자세히 나와요</span></div>' +
     orphHtml +
     '<div class="ia-actions"><button class="ia-fill-btn" onclick="iaOpenPrefill()">📥 ' + (ay + 1) + '년 연예산에 추천 예산 한 번에 채우기</button>' +
@@ -3725,12 +3737,44 @@ function iaTxListHtml(name, ym, avgMonth) {
     '<div class="ia-sortbar">정렬 <button class="' + (iaTxSort === 'date' ? 'on' : '') + '" onclick="iaSetSort(\'date\')">날짜순</button><button class="' + (iaTxSort === 'amount' ? 'on' : '') + '" onclick="iaSetSort(\'amount\')">큰 금액순</button></div>' +
     '<div class="ia-txlist">' + rowHtml + '</div>';
 }
+// 📅 이달의 비정기 지출: 정해진 달에 나가는 돈(자동차세·보험 등)을 예정액과 비교해서 한곳에 정리
+function iaScheduledHtml(rows, nowYM, isCurrentMonth) {
+  const m = iaMonthNo(nowYM), label = isCurrentMonth ? '이번 달' : m + '월';
+  const list = [];
+  rows.forEach((r, i) => {
+    const it = r.it; if (!it || it.sec !== 'special') return;
+    const has = it.months.length > 0, sched = has && it.months.indexOf(m) >= 0;
+    if (!sched && !(r.cur > 0)) return;
+    list.push({ i: i, name: it.name, planned: sched ? it.annual / it.months.length : 0, cur: r.cur, sched: sched, has: has, n: it.months.length });
+  });
+  const nxt = iaShift(nowYM, 1), nbi = iaBudgetItems(parseInt(nxt.slice(0, 4))), nm = iaMonthNo(nxt);
+  const nextList = Object.keys(nbi.items).map(n => nbi.items[n]).filter(it => it.sec === 'special' && it.months.indexOf(nm) >= 0 && it.annual > 0);
+  if (!list.length && !nextList.length) return '';
+  const planTot = list.reduce((a, x) => a + x.planned, 0), spTot = list.filter(x => x.sched).reduce((a, x) => a + x.cur, 0), spOut = list.filter(x => !x.sched).reduce((a, x) => a + x.cur, 0);
+  const rowHtml = list.map(x => {
+    let tag, c;
+    if (x.sched) {
+      if (x.cur <= 0) { tag = '⏳ 아직 안 나갔어요'; c = 'var(--text2)'; }
+      else if (x.cur > x.planned * 1.0 + 1) { tag = '🔴 예정보다 ' + iaMan(x.cur - x.planned) + ' 더 나갔어요'; c = '#f85149'; }
+      else { tag = '🟢 예정대로 (' + Math.round(x.cur / x.planned * 100) + '%)'; c = '#3fb950'; }
+    } else if (x.has) { tag = '⚠️ 예정에 없던 달에 나갔어요'; c = '#e2b96b'; }
+    else { tag = '월 지정 없는 항목'; c = 'var(--text2)'; }
+    return '<div class="sc-item" onclick="iaGoItem(' + x.i + ')"><span><b>' + iaEsc(x.name) + '</b><br><small style="color:' + c + '">' + tag + '</small></span><span style="text-align:right">' +
+      (x.sched ? '예정 ' + iaMan(x.planned) + (x.n > 1 ? '<br><small style="color:var(--text2)">연 ' + iaMan(x.planned * x.n) + ' ÷ ' + x.n + '번</small>' : '') : '') + '<br>쓴 돈 <b>' + iaMan(x.cur) + '</b></span></div>';
+  }).join('');
+  return '<div class="analysis-card"><div class="analysis-card-title">📅 ' + label + ' 비정기 지출 <span style="font-weight:400;font-size:11px;color:var(--text2)">정해진 달에 나가는 돈이에요. 낭비가 아니라 예정된 지출이라 이상 지출에서는 뺐어요</span></div>' +
+    (list.some(x => x.sched) ? '<div class="analysis-line">예정 <b>' + formatKRW(Math.round(planTot)) + '</b> 중 지금까지 <b>' + formatKRW(Math.round(spTot)) + '</b> 나갔어요' + (spOut > 0 ? ' <small style="color:var(--text2)">(예정 밖 지출 ' + iaMan(spOut) + ' 별도)</small>' : '') + '</div>' : '') +
+    rowHtml +
+    (nextList.length ? '<div style="margin-top:8px;font-size:12px;color:var(--text2)">➡️ 다음 달(' + nm + '월) 예정: ' + nextList.map(it => iaEsc(it.name) + ' ' + iaMan(it.annual / it.months.length)).join(', ') + '</div>' : '') +
+    '</div>';
+}
 function iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) {
   const base = avgList.filter(ym => ym !== nowYM);
   const label = isCurrentMonth ? '이번 달' : parseInt(nowYM.split('-')[1]) + '월';
   const found = [];
   rows.forEach((r, i) => {
     if (base.length < 3 || r.cur <= 0) return;
+    if (r.it && (r.it.unit === 'year' || (r.it.sec === 'special' && r.it.months.length))) return;   // 정해진 달·연 단위 항목은 따로 봐요
     const b = base.reduce((a, ym) => a + (r.sp[ym] || 0), 0) / base.length;
     let why = '', gap = 0;
     if (b > 0 && r.cur >= b * 1.5 && r.cur - b >= 50000) { why = '평소(월평균 ' + iaMan(b) + ')의 ' + (r.cur / b).toFixed(1) + '배'; gap = r.cur - b; }
@@ -3743,7 +3787,7 @@ function iaAnomalyHtml(rows, nowYM, isCurrentMonth, avgList, txs) {
   found.sort((a, c) => c.gap - a.gap);
   const late = isCurrentMonth && new Date().getDate() >= 25;
   let h = '<div class="analysis-card"><div class="analysis-card-title">🚨 ' + label + ' 이상 지출 <span style="font-weight:400;font-size:11px;color:var(--text2)">평소보다 확 튄 항목을 자동으로 찾았어요</span></div>';
-  if (!found.length) h += '<div class="ia-note">👍 평소보다 확 튄 항목이 없어요. (기준: 월평균의 1.5배 이상이고 5만 원 넘게 더 쓴 항목)</div>';
+  if (!found.length) h += '<div class="ia-note">👍 평소보다 확 튄 항목이 없어요. (기준: 월평균의 1.5배 이상이고 5만 원 넘게 더 쓴 항목 · 비정기·연 단위 항목은 따로 봐요)</div>';
   else h += '<div class="ia-anom">' + found.map(f => '<div class="ia-anom-row" onclick="iaGoItem(' + f.i + ')"><div><b>' + iaEsc(f.r.name) + '</b> <span class="ia-anom-amt">' + formatKRW(f.r.cur) + '</span></div>' +
       '<div class="ia-anom-why">' + f.why + ' · <b>' + iaMan(f.gap) + ' 더 썼어요</b></div>' +
       (f.top ? '<div class="ia-anom-top">가장 큰 지출: ' + iaEsc(f.top.memo || '(메모 없음)') + ' ' + f.top.amount.toLocaleString('ko-KR') + '원 (' + parseInt(f.top.date.slice(8, 10)) + '일)</div>' : '') + '</div>').join('') + '</div>' +
@@ -3951,13 +3995,16 @@ function renderTab2() {
   const budgetMap = {};
   groupKeys.forEach(g => {
     const sec = secKeys[g];
-    budgetMap[g] = Math.round((yr[sec]||[]).reduce((s,r) => s + evalFormula(r.formula), 0) / eff);
+    budgetMap[g] = Math.round((yr[sec]||[]).reduce((s,r) => s + (r.unit === 'year' ? 0 : evalFormula(r.formula)), 0) / eff);   // 연 단위는 달 몫이 없어요
   });
+  const _bi2 = iaBudgetItems(ay), yrUnitNames = {};
+  Object.keys(_bi2.items).forEach(n => { if (_bi2.items[n].unit === 'year') yrUnitNames[n] = 1; });
+  budgetMap['비정기'] = Math.round(Object.keys(_bi2.items).reduce((a, n) => a + (_bi2.items[n].sec === 'special' ? iaMonthBudget(_bi2.items[n], nowYM, _bi2) : 0), 0));   // 그 달 예정액
 
   const grpExp = {}, grpPrev = {};
   groupKeys.forEach(g => {
-    grpExp[g]  = thisTxs.filter(t => t.type==='expense' && getCategoryGroup(t.category)===g).reduce((s,t)=>s+t.amount,0);
-    grpPrev[g] = prevTxs.filter(t => t.type==='expense' && getCategoryGroup(t.category)===g).reduce((s,t)=>s+t.amount,0);
+    grpExp[g]  = thisTxs.filter(t => t.type==='expense' && !yrUnitNames[t.category] && getCategoryGroup(t.category)===g).reduce((s,t)=>s+t.amount,0);
+    grpPrev[g] = prevTxs.filter(t => t.type==='expense' && !yrUnitNames[t.category] && getCategoryGroup(t.category)===g).reduce((s,t)=>s+t.amount,0);
   });
 
   // ── 총평 ──
@@ -3968,7 +4015,8 @@ function renderTab2() {
   const saveTargetRate = income > 0 && savingBudgetMonthly > 0 ? Math.round(savingBudgetMonthly / income * 100) : null;
   const expDiff   = expense - prevExp;
   const totalBudget = Object.values(budgetMap).reduce((s,v)=>s+v,0);
-  const overBudget  = totalBudget > 0 && expense > totalBudget;
+  const yrSpendM = thisTxs.filter(t => t.type === 'expense' && yrUnitNames[t.category]).reduce((a, t) => a + t.amount, 0);   // 연 단위 항목은 달 몫 비교에서 뺌
+  const overBudget  = totalBudget > 0 && (expense - yrSpendM) > totalBudget;
 
   const noExpDays = countNoExpenseDays(nowYM);
 
@@ -4019,7 +4067,7 @@ function renderTab2() {
       <div class="analysis-card-title">📊 ${isCurrentMonth ? '이번 달' : getMonthLabel(nowYM)} 총평</div>
       <div class="analysis-verdict" style="color:${verdictColor}">${verdict}</div>
       ${saveRate !== null ? `<div class="analysis-line">수입 <b>${formatKRW(income)}</b> · 지출 <b>${formatKRW(expense)}</b> · 저축 <b style="color:#79c0ff">${formatKRW(saving)}</b> → 저축률 <b style="color:${saveRate>=20?'#3fb950':saveRate>=0?'#e2b96b':'#f85149'}">${saveRate}%</b>${saveTargetRate!==null?` <span style="font-size:12px;color:var(--text2)">(목표 ${saveTargetRate}%)</span>`:''}</div>` : ''}
-      ${totalBudget > 0 ? `<div class="analysis-line">총 예산 대비 <b style="color:${overBudget?'#f85149':'#3fb950'}">${totalBudget>0?Math.round(expense/totalBudget*100):0}%</b> 사용</div>` : ''}
+      ${totalBudget > 0 ? `<div class="analysis-line">총 예산 대비 <b style="color:${overBudget?'#f85149':'#3fb950'}">${totalBudget>0?Math.round((expense-yrSpendM)/totalBudget*100):0}%</b> 사용${yrSpendM>0?` <small style="color:var(--text2)">(연 단위 항목 ${formatKRW(yrSpendM)} 제외)</small>`:''}</div>` : ''}
       <div class="analysis-line">🎉 무지출 데이 <b style="color:#3fb950">${noExpDays}일</b>${isCurrentMonth ? ' (오늘까지)' : ''} ${noExpDays >= 10 ? '— 정말 알뜰해요!' : noExpDays >= 5 ? '— 잘하고 있어요 👍' : ''}</div>
     </div>
 
@@ -4040,7 +4088,8 @@ function renderTab2() {
               const pct    = budget > 0 ? Math.round(amt/budget*100) : null;
               const incPct = income > 0 && amt > 0 ? Math.round(amt/income*100) : null;
               let badge, cls;
-              if (pct === null)   { badge = '예산 미입력'; cls = 'badge-none'; }
+              if (pct === null && g === '비정기' && amt > 0) { badge = '예정 없는 달'; cls = 'badge-warn'; }
+              else if (pct === null)   { badge = '예산 미입력'; cls = 'badge-none'; }
               else if (pct > 100) { badge = `초과 ${pct}%`; cls = 'badge-over'; }
               else if (pct >= 80) { badge = `주의 ${pct}%`; cls = 'badge-warn'; }
               else                { badge = `양호 ${pct}%`; cls = 'badge-good'; }
@@ -6651,6 +6700,8 @@ function saveYrRow(section, id) {
   if (['variable', 'edu', 'activity'].indexOf(section) >= 0) {
     const au = document.getElementById('yr-au-' + id);
     if (au) { if (au.checked) row.autoAdj = true; else delete row.autoAdj; }
+    const us = document.getElementById('yr-u-' + id);
+    if (us) { if (us.value === 'year') { row.unit = 'year'; delete row.autoAdj; } else delete row.unit; }   // 연 단위는 자동 조정 안 함
   }
   if (section === 'fixed') {
     const pd = parseInt((document.getElementById('yr-pd-' + id) || {}).value);
@@ -6719,6 +6770,7 @@ function yrLastYearTag(name, isSp) {
   const t = isSp ? '작년 합계 ' + iaMan(L.total) : '작년 월 ' + iaMan(L.avg) + (L.months < 12 ? ' (' + L.months + '개월)' : '');
   return '<small class="yr-ly" title="작년(' + (currentYear - 1) + '년) 실제로 쓴 돈: 합계 ' + L.total.toLocaleString('ko-KR') + '원 · ' + L.months + '개월 기준 월평균 ' + Math.round(L.avg).toLocaleString('ko-KR') + '원">' + t + '</small>';
 }
+function yrSpentYear(name, y) { const o = iaSpentMap()[name] || {}; let t = 0; Object.keys(o).forEach(ym => { if (ym.slice(0, 4) === String(y)) t += o[ym]; }); return t; }
 function renderYrRows(rows, section) {
   if (!rows.length) return '<div style="font-size:12px;color:var(--text2);padding:6px 0">항목을 추가해주세요</div>';
   return rows.map(row => {
@@ -6730,11 +6782,12 @@ function renderYrRows(rows, section) {
     return `
     <div class="yr-item-row${isSpecial ? ' special' : ''}${['variable','edu','activity'].indexOf(section) >= 0 ? ' has-auto' : ''}${section === 'fixed' ? ' has-pay' : ''}">
       ${section === 'fixed' ? `<select id="yr-pd-${row.id}" class="yr-month-select yr-pd-sel" title="결제일" onchange="saveYrRow('${section}','${row.id}')"><option value="">-</option>${[...Array(31)].map((_,i)=>`<option value="${i+1}" ${row.payDay==i+1?'selected':''}>${i+1}일</option>`).join('')}</select>` : ''}
-      ${['variable','edu','activity'].indexOf(section) >= 0 ? `<input type="checkbox" class="yr-au-chk" id="yr-au-${row.id}" title="🔄 자동 조정" ${row.autoAdj ? 'checked' : ''} onchange="saveYrRow('${section}','${row.id}')">` : ''}
+      ${['variable','edu','activity'].indexOf(section) >= 0 ? `<input type="checkbox" class="yr-au-chk" id="yr-au-${row.id}" title="🔄 자동 조정" ${row.autoAdj ? 'checked' : ''} ${row.unit === 'year' ? 'disabled' : ''} onchange="saveYrRow('${section}','${row.id}')">` : ''}
       <input class="yr-name-input" id="yr-n-${row.id}" value="${row.name}"
         placeholder="항목명" onchange="saveYrRow('${section}','${row.id}')">
       <input class="yr-formula-input" id="yr-f-${row.id}" value="${displayFormula}"
         placeholder="수식(00원*0개월)" onchange="saveYrRow('${section}','${row.id}')" oninput="onYrFormulaInput(this,'${section}','${row.id}')">
+      ${['variable','edu','activity'].indexOf(section) >= 0 ? `<select class="yr-month-select yr-unit-sel" id="yr-u-${row.id}" title="월: 매달 정해 두고 쓰는 돈 · 연: 1년에 몇 번 쓰는 돈" onchange="saveYrRow('${section}','${row.id}')"><option value="">월</option><option value="year" ${row.unit === 'year' ? 'selected' : ''}>연</option></select>` : ''}
       ${isSpecial ? `
       <select class="yr-month-select" id="yr-m-${row.id}" onchange="saveYrRow('${section}','${row.id}')">
         <option value="">-월-</option>
@@ -7608,11 +7661,12 @@ function renderBudgetBars() {
     const totalBudget = namedRows.reduce((s,r) => {
       if (isSpecial) {
         const ms = Array.isArray(r.months) ? r.months : (r.month ? [parseInt(r.month)] : []);
-        return s + (ms.length > 0 ? evalFormula(r.formula) : Math.round(evalFormula(r.formula)/getEffectiveMonths()));
+        return s + (ms.length > 0 ? Math.round(evalFormula(r.formula) / ms.length) : Math.round(evalFormula(r.formula)/getEffectiveMonths()));
       }
+      if (r.unit === 'year') return s;   // 연 단위는 달 합계에 넣지 않아요
       return s + adjB(r, Math.round(evalFormula(r.formula)/getEffectiveMonths()));
     }, 0);
-    const totalSpent  = namedRows.reduce((s,r) => s + (spentMap[r.name]||0), 0);
+    const totalSpent  = namedRows.reduce((s,r) => s + (!isSpecial && r.unit === 'year' ? 0 : (spentMap[r.name]||0)), 0);
     const gPct  = totalBudget > 0 ? Math.min(Math.round(totalSpent/totalBudget*100), 100) : 0;
     const gOver = totalBudget > 0 && totalSpent > totalBudget;
     const gBar  = gOver ? '#f85149' : gPct >= 80 ? '#e2b96b' : color;
@@ -7622,18 +7676,21 @@ function renderBudgetBars() {
 
     const itemBars = namedRows.map((r, idx) => {
       let iBudget;
+      const isYr = !isSpecial && r.unit === 'year';
       if (isSpecial) {
         const ms = Array.isArray(r.months) ? r.months : (r.month ? [parseInt(r.month)] : []);
-        iBudget = ms.length > 0 ? evalFormula(r.formula) : Math.round(evalFormula(r.formula)/getEffectiveMonths());
+        iBudget = ms.length > 0 ? Math.round(evalFormula(r.formula) / ms.length) : Math.round(evalFormula(r.formula)/getEffectiveMonths());
+      } else if (isYr) {
+        iBudget = Math.round(evalFormula(r.formula));          // 연 단위: 올해 전체 예산과 올해 합계를 비교
       } else {
         iBudget = adjB(r, Math.round(evalFormula(r.formula)/getEffectiveMonths()));
       }
-      const iSpent   = spentMap[r.name] || 0;
+      const iSpent   = isYr ? yrSpentYear(r.name, parseInt(catMonth.slice(0, 4))) : (spentMap[r.name] || 0);
       const iPct     = iBudget > 0 ? Math.min(Math.round(iSpent/iBudget*100), 100) : 0;
       const iOver    = iBudget > 0 && iSpent > iBudget;
       const iBar     = iOver ? '#f85149' : iPct >= 80 ? '#e2b96b' : color;
       const iAmt     = iBudget > 0
-        ? `${formatKRW(iSpent)} / ${formatKRW(iBudget)} (${iPct}%)`
+        ? `${isYr ? '올해 ' : ''}${formatKRW(iSpent)} / ${formatKRW(iBudget)} (${iPct}%)`
         : iSpent > 0 ? formatKRW(iSpent) : '';
       const existTx   = isFixed ? txs.find(t => t.category === r.name && t.date.startsWith(catMonth)) : null;
       const isChecked = isFixed && !!existTx;
@@ -8493,6 +8550,14 @@ function updateInputBudgetHint() {
   const typed = (typeof parseN === 'function' ? parseN((document.getElementById('inputAmount') || {}).value || '') : 0) || 0;
   box.style.display = 'block';
   if (!it || !(it.annual > 0)) { box.className = 'bh'; box.innerHTML = '💡 <b>' + iaEsc(cat) + '</b>은 ' + y + '년 연예산에 금액이 없어요. <small>(' + mNo + '월에 ' + formatKRW(spent) + ' 썼어요)</small>'; return; }
+  if (it.unit === 'year') {                                  // 연 단위 항목: 달 몫 없이 올해 합계로만 안내
+    const ytdY = (loadData().transactions || []).filter(t => t.type === 'expense' && t.category === cat && (t.date || '').slice(0, 4) === String(y)).reduce((a, t) => a + t.amount, 0);
+    const leftY = it.annual - ytdY - typed;
+    box.className = 'bh ' + (leftY < 0 ? 'over' : leftY < it.annual * 0.2 ? 'warn' : 'ok');
+    box.innerHTML = '💡 <b>' + iaEsc(cat) + '</b>은(는) 연 단위 항목이에요 <small>(달 몫 없이 올해 합계로 봐요)</small><br>📆 올해 연예산 ' + formatKRW(Math.round(it.annual)) + ' 중 ' + formatKRW(ytdY) + ' 썼어요 → ' +
+      (leftY < 0 ? '<b style="color:#f85149">' + (typed > 0 ? '이 금액을 쓰면 ' : '') + formatKRW(Math.round(-leftY)) + ' 초과</b>' : (typed > 0 ? '이 금액을 쓰면 ' : '') + '<b>' + formatKRW(Math.round(leftY)) + ' 남아요</b>');
+    return;
+  }
   const budget = iaMonthBudget(it, ym, bi);
   if (!(budget > 0)) { box.className = 'bh'; box.innerHTML = '💡 <b>' + iaEsc(cat) + '</b>은 ' + mNo + '월엔 예산이 없는 달이에요. <small>(' + formatKRW(spent) + ' 썼어요)</small>'; return; }
   const left = budget - spent, after = left - typed;
@@ -8534,8 +8599,8 @@ function renderRemainCard() {
   const box = document.getElementById('remainCard'); if (!box) return;
   const ym = currentMonth, y = parseInt(ym.slice(0, 4)), mNo = parseInt(ym.slice(5, 7));
   const bi = iaBudgetItems(y);
-  const spent = {};
-  (loadData().transactions || []).forEach(t => { if (t.type === 'expense' && (t.date || '').slice(0, 7) === ym) spent[t.category] = (spent[t.category] || 0) + t.amount; });
+  const spent = {}, cnt = {};
+  (loadData().transactions || []).forEach(t => { if (t.type === 'expense' && (t.date || '').slice(0, 7) === ym) { spent[t.category] = (spent[t.category] || 0) + t.amount; cnt[t.category] = (cnt[t.category] || 0) + 1; } });
   const now = new Date(), isNow = ym === toYM(now), dim = new Date(y, mNo, 0).getDate(), day = now.getDate();
   const rows = [];
   Object.keys(bi.items).forEach(n => {
@@ -8543,7 +8608,7 @@ function renderRemainCard() {
     const b = iaMonthBudget(it, ym, bi); if (!(b > 0)) return;
     const sp = spent[n] || 0, left = b - sp;
     let fc = '';
-    if (isNow && day >= 5 && day < dim && sp > 0 && sp <= b && it.sec !== 'special') {
+    if (isNow && day >= 5 && day < dim && sp > 0 && sp <= b && it.sec !== 'special' && (cnt[n] || 0) >= 3) {   // 한 번에 내는 돈(학원비 등)은 속도로 예상하지 않아요
       const proj = sp / day * dim;
       if (proj > b * 1.1) fc = '⏩ 이 속도면 월말에 약 ' + iaMan(proj - b) + ' 초과 예상';
     }
@@ -8551,7 +8616,20 @@ function renderRemainCard() {
     const adj2 = adj || !!((loadCarry()[ym] || {})[n]);
     rows.push({ n: n, b: b, sp: sp, left: left, ratio: left / b, fc: fc, adj: adj2 });
   });
-  if (!rows.length) { box.innerHTML = ''; return; }
+  // 연 단위 항목: 달 몫 없이 올해 합계로 (80%·100%에서 색이 바뀌어요)
+  const spm = iaSpentMap(), yRows = [];
+  Object.keys(bi.items).forEach(n => {
+    const it = bi.items[n]; if (it.unit !== 'year' || !(it.annual > 0)) return;
+    let ytd = 0; Object.keys(spm[n] || {}).forEach(k => { if (k.slice(0, 4) === String(y)) ytd += spm[n][k]; });
+    if (ytd > 0) yRows.push({ n: n, ytd: ytd, annual: it.annual, pct: ytd / it.annual });
+  });
+  yRows.sort((a, c) => c.pct - a.pct);
+  const yHtml = yRows.slice(0, 5).map(r => {
+    const col = r.pct >= 1 ? '#f85149' : r.pct >= 0.8 ? '#e2b96b' : '#3fb950', w = Math.min(100, Math.round(r.pct * 100));
+    return '<div class="rc-row"><span><b>' + iaEsc(r.n) + '</b></span><div class="rc-bar"><i style="width:' + w + '%;background:' + col + '"></i></div><span class="rc-v" style="color:' + col + '">' + (r.pct >= 1 ? iaMan(r.ytd - r.annual) + ' 초과' : iaMan(r.annual - r.ytd) + ' 남음') + '<small style="color:var(--text2);font-weight:400"> · 올해 ' + iaMan(r.ytd) + '/' + iaMan(r.annual) + '</small></span></div>';
+  }).join('');
+  const yBlock = yHtml ? '<div class="rc-tot" style="margin-top:8px"><b>📆 연 단위 항목</b> <small>(올해 합계로 봐요)</small></div>' + yHtml : '';
+  if (!rows.length) { box.innerHTML = yBlock ? '<div class="rc"><div class="rc-h"><span>📆 연 단위 항목 <small>올해 합계로 봐요</small></span></div>' + yHtml + '</div>' : ''; return; }
   rows.sort((a, c) => a.ratio - c.ratio);
   const totB = rows.reduce((a, r) => a + r.b, 0), totS = rows.reduce((a, r) => a + r.sp, 0);
   const over = rows.filter(r => r.left < 0).length;
@@ -8563,7 +8641,7 @@ function renderRemainCard() {
   }).join('');
   box.innerHTML = '<div class="rc"><div class="rc-h"><span>💰 ' + mNo + '월 남은 돈 <small>빠듯한 순</small></span><small>예산 ' + iaMan(totB) + ' 중 ' + iaMan(totS) + ' 사용</small></div>' +
     '<div class="rc-tot">' + (over ? '<b style="color:#f85149">초과 ' + over + '개</b> · ' : '') + '전체 ' + rows.length + '개 항목 중 ' + (_rcAll ? '모두' : '가장 빠듯한 ' + show.length + '개') + ' 보는 중</div>' + rowHtml +
-    (rows.length > 5 ? '<button class="rc-more" onclick="rcToggle()">' + (_rcAll ? '접기' : '전체 ' + rows.length + '개 보기') + '</button>' : '') + '</div>';
+    (rows.length > 5 ? '<button class="rc-more" onclick="rcToggle()">' + (_rcAll ? '접기' : '전체 ' + rows.length + '개 보기') + '</button>' : '') + yBlock + '</div>';
 }
 (function () {
   const f = window.renderTab1;
@@ -8641,7 +8719,7 @@ function rcOpenSettle() {
   const carry = loadCarry()[nxt] || {};
   _stlRows = [];
   Object.keys(bi.items).forEach(n => {
-    const it = bi.items[n]; if (it.sec === 'special' || it.auto) return;   // 자동 조정 항목은 남은 돈이 이미 다음 달 한도에 반영돼요
+    const it = bi.items[n]; if (it.sec === 'special' || it.auto || it.unit === 'year') return;   // 자동 조정 항목은 남은 돈이 이미 다음 달 한도에 반영돼요
     const base = it.annual / bi.months, m = iaMonthNo(ym);
     if (m < bi.start || m > bi.end || !(base > 0)) return;
     const cv = ((loadCarry()[ym] || {})[n]) || 0;       // 이 달에 이미 넘어온 몫 포함해서 계산
