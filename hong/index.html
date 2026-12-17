@@ -247,6 +247,7 @@
   .sb-m.clk { cursor: pointer; } .sb-m.pick { outline: 2px solid var(--accent); }
   .sb-detail { margin-top: 8px; background: var(--card2); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
   .sb-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-top: 1px solid var(--border); } .sb-row small { color: var(--text2); font-size: 11px; }
+  .sb-ck { display: flex; gap: 10px; align-items: center; cursor: pointer; flex: 1; min-width: 0; } .sb-ck input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: #238636; cursor: pointer; }
   .sb-m.hi { background: rgba(226,185,107,.25); outline: 1px solid #e2b96b; } .sb-m span { font-size: 12px; font-weight: 600; }
   .ts-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
   .ts-row { display: flex; gap: 6px; }
@@ -2236,7 +2237,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v118'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v119'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -6152,6 +6153,14 @@ function subsYearPlan(year) {
 let _sbPick = null;
 function sbPickMonth(m) { _sbPick = (_sbPick === m) ? null : m; renderTab6(); }
 function subsPlanYear(d) { currentYear += d; _sbPick = null; renderTab6(); }   // 연예산 탭의 해도 같이 바뀌어요
+// 돈이 실제로 빠져나갔는지 직접 체크 (구독마다 달별로 저장, 내역·금액은 바꾸지 않음)
+function subPaidIn(s, ym) { return !!(s.paid && s.paid[ym]); }
+function subTogglePaid(id, ym, on) {
+  const subs = loadSubs(), s = subs.find(x => x.id === id); if (!s) return;
+  s.paid = s.paid || {};
+  if (on) s.paid[ym] = true; else delete s.paid[ym];
+  saveSubs(subs); renderTab6();
+}
 // 달 칸을 누르면: 그 달에 나가는 구독 항목과 금액, 가계부 내역에 들어갔는지
 function subsMonthDetailHtml(plan) {
   if (!_sbPick) return '<div style="font-size:11px;color:var(--text2);margin-top:4px">달 칸을 누르면 그 달에 나가는 구독이 보여요</div>';
@@ -6163,9 +6172,9 @@ function subsMonthDetailHtml(plan) {
   const tot = list.reduce((a, s) => a + s.amount, 0);
   const rows = list.map(s => {
     const st = ym > nowYM ? '<span style="color:var(--text2)">예정</span>' : added.has(s.id) ? '<span style="color:#3fb950">✅ 내역에 입력됨</span>' : '<span style="color:#e2b96b">⏳ 내역 미입력</span>';
-    return '<div class="sb-row"><span><b>' + iaEsc(s.name) + '</b> <small>' + (s.payDay || '-') + '일 · ' + (cyc[s.cycle] || '') + (s.renew && s.endDate && ym > s.endDate ? ' · 🔁 계속 구독으로 갱신' : '') + '</small></span><span style="text-align:right"><b>' + formatKRW(s.amount) + '</b><br><small>' + st + '</small></span></div>';
+    return '<div class="sb-row"><label class="sb-ck"><input type="checkbox" aria-label="' + iaEsc(s.name) + ' 돈 빠져나감 확인" ' + (subPaidIn(s, ym) ? 'checked ' : '') + 'onchange="subTogglePaid(\'' + s.id + '\',\'' + ym + '\',this.checked)"><span><b>' + iaEsc(s.name) + '</b> <small>' + (s.payDay || '-') + '일 · ' + (cyc[s.cycle] || '') + (s.renew && s.endDate && ym > s.endDate ? ' · 🔁 계속 구독으로 갱신' : '') + '</small></span></label><span style="text-align:right"><b>' + formatKRW(s.amount) + '</b><br><small>' + st + '</small></span></div>';
   }).join('');
-  return '<div class="sb-detail"><div style="font-weight:700;margin-bottom:4px">📅 ' + y + '년 ' + m + '월 구독 ' + list.length + '개 · ' + formatKRW(tot) + '</div>' + (rows || '<div style="font-size:12px;color:var(--text2)">이 달에 나가는 구독이 없어요.</div>') + '</div>';
+  return '<div class="sb-detail"><div style="font-weight:700;margin-bottom:4px">📅 ' + y + '년 ' + m + '월 구독 ' + list.length + '개 · ' + formatKRW(tot) + '</div>' + (list.length ? '<div style="font-size:11px;color:var(--text2);margin-bottom:4px">☑️ 통장·카드에서 빠져나간 걸 확인하면 체크 · 확인 <b>' + list.filter(s => subPaidIn(s, ym)).length + '/' + list.length + '</b></div>' : '') + (rows || '<div style="font-size:12px;color:var(--text2)">이 달에 나가는 구독이 없어요.</div>') + '</div>';
 }
 function subsOverviewHtml() {
   const plan = subsYearPlan(currentYear);

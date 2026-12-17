@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v118';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '분석·연예산 성적표의 "한 번에 채우기" 버튼 삭제, 업데이트 안내 문구 오류 수정';
+const CACHE_NAME = 'gagyebu-hong-v119';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '구독 탭 달별 목록에 돈이 빠져나갔는지 확인하는 체크칸 추가';
 
 // 설치
 self.addEventListener('install', (e) => {
