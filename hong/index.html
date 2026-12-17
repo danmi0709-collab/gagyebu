@@ -237,6 +237,14 @@
   .month-label { font-size: 15px; font-weight: 700; color: #e2b96b; }
 
   /* 요약 행 */
+  .sb-top { display: flex; justify-content: space-between; align-items: flex-end; margin: 6px 0 10px; }
+  .sb-k { font-size: 12px; color: var(--text2); margin-bottom: 2px; } .sb-v { font-size: 22px; font-weight: 700; }
+  .sb-split { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; line-height: 1.6; }
+  .sb-split > div { background: var(--card2); border-radius: 8px; padding: 8px 10px; }
+  .sb-lumps { margin-top: 8px; font-size: 12px; } .sb-lumps > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--card2); } .sb-lumps small { color: var(--text2); }
+  .sb-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .sb-m { background: var(--card2); border-radius: 6px; padding: 4px 2px; text-align: center; font-size: 11px; display: flex; flex-direction: column; line-height: 1.35; }
+  .sb-m.hi { background: rgba(226,185,107,.25); outline: 1px solid #e2b96b; } .sb-m span { font-size: 12px; font-weight: 600; }
   .ts-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
   .ts-row { display: flex; gap: 6px; }
   .ts-row input { flex: 1; min-width: 0; padding: 9px 10px; font-size: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
@@ -2225,7 +2233,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v113'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v114'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -6090,36 +6098,76 @@ function migrateAnnualSubsToTab6() {
   renderTab6();
 }
 
-// 구독 탭 항목 → 연예산 고정지출에 추가
+// 구독 탭 1년 합계 → 연예산 고정지출 '구독서비스' 한 줄에 반영
+// (구독 내역은 모두 '구독서비스' 항목으로 자동 입력되므로, 구독마다 따로 줄을 만들지 않고 한 줄로 관리해요)
 function syncSubsToAnnual() {
-  const subs = loadSubs().filter(s => s.status === 'active');
-  if (subs.length === 0) { alert('구독 중인 항목이 없어요.'); return; }
-
+  const plan = subsYearPlan(currentYear);
+  if (!(plan.total > 0)) { alert('구독 중인 항목이 없어요.'); return; }
   const d = getYearData();
   d.fixed = d.fixed || [];
-  let added = 0, skipped = 0;
-
-  subs.forEach(s => {
-    const nameTag = s.name + '(구독)';
-    // 이름 겹치면 스킵
-    if (d.fixed.some(r => r.name === nameTag || r.name === s.name)) { skipped++; return; }
-    // 연간 금액 계산 (주기별)
-    const mult = s.cycle === 'yearly' ? 1 : s.cycle === 'biannual' ? 2 : s.cycle === 'quarterly' ? 4 : 12;
-    d.fixed.push({
-      id: String(Date.now() + Math.random()),
-      name: nameTag,
-      formula: String(s.amount * mult)
-    });
-    added++;
-  });
-
+  const rows = d.fixed.filter(r => r.name === '구독서비스');
+  const total = Math.round(plan.total);
+  if (rows.length) {
+    const cur = rows.reduce((a, r) => a + evalFormula(r.formula), 0);
+    if (Math.abs(cur - total) < 1) { showToast('이미 같은 금액이에요'); return; }
+    if (!confirm(currentYear + "년 연예산 고정 '구독서비스'를\n" + Math.round(cur).toLocaleString('ko-KR') + '원 → ' + total.toLocaleString('ko-KR') + '원(구독 1년 합계)으로 바꿀까요?')) return;
+    rows[0].formula = String(total);
+    for (let i = 1; i < rows.length; i++) rows[i].formula = '';   // 같은 이름 줄이 여러 개면 첫 줄에 합산
+  } else {
+    d.fixed.push({ id: String(Date.now() + Math.random()), name: '구독서비스', formula: String(total) });
+  }
   setYearData(d);
-  const msg = skipped > 0
-    ? `✅ ${added}개 추가 (${skipped}개는 이미 있어서 건너뜀)`
-    : `✅ ${added}개 구독을 연예산 고정지출에 추가했어요`;
-  showToast(msg);
+  showToast('✅ 연예산 고정 \'구독서비스\'를 ' + total.toLocaleString('ko-KR') + '원으로 맞췄어요');
   renderTab4();
   renderTab6();
+}
+
+// 구독 1년 계획: 달별 결제 금액, 매달 나가는 돈, 몇 달에 한 번 나가는 돈
+function subPaysInMonth(s, m, year) {
+  if (s.status !== 'active') return false;
+  if (s.endDate && year + '-' + String(m).padStart(2, '0') > s.endDate) return false;
+  if (s.cycle === 'monthly') return true;
+  if (s.cycle === 'yearly') return parseInt(s.payMonth || 1) === m;
+  const interval = s.cycle === 'quarterly' ? 3 : s.cycle === 'biannual' ? 6 : 1;
+  const start = parseInt(s.payMonth || 1);
+  return ((m - start + 12) % 12) % interval === 0;
+}
+function subsYearPlan(year) {
+  const subs = loadSubs(), months = [], lumps = [];
+  let monthlyBase = 0, monthlyCnt = 0, total = 0;
+  for (let m = 1; m <= 12; m++) months.push(subs.reduce((a, s) => a + (subPaysInMonth(s, m, year) ? s.amount : 0), 0));
+  months.forEach(v => total += v);
+  subs.forEach(s => {
+    if (s.status !== 'active') return;
+    const ms = []; for (let m = 1; m <= 12; m++) if (subPaysInMonth(s, m, year)) ms.push(m);
+    if (!ms.length) return;
+    if (s.cycle === 'monthly') { monthlyBase += s.amount * ms.length / 12; monthlyCnt++; }
+    else lumps.push({ name: s.name, cycle: s.cycle, amount: s.amount, months: ms, yearSum: s.amount * ms.length });
+  });
+  const lumpTotal = lumps.reduce((a, x) => a + x.yearSum, 0);
+  return { year: year, months: months, total: total, monthlyBase: Math.round(monthlyBase), monthlyCnt: monthlyCnt, lumps: lumps, lumpTotal: lumpTotal, avg: total / 12 };
+}
+function subsOverviewHtml() {
+  const plan = subsYearPlan(currentYear);
+  if (!(plan.total > 0)) return '';
+  const cyc = { quarterly: '3개월마다', biannual: '6개월마다', yearly: '1년에 한 번' };
+  const cells = plan.months.map((v, i) => '<div class="sb-m' + (v > plan.monthlyBase + 1 ? ' hi' : '') + '"><b>' + (i + 1) + '월</b><span>' + (v ? iaMan(v) : '-') + '</span></div>').join('');
+  const lumpHtml = plan.lumps.length ? '<div class="sb-lumps">' + plan.lumps.map(x => '<div><span>' + iaEsc(x.name) + ' <small>' + (cyc[x.cycle] || '') + ' · ' + x.months.join('·') + '월</small></span><span>' + formatKRW(x.amount) + (x.months.length > 1 ? ' × ' + x.months.length + ' = <b>' + formatKRW(x.yearSum) + '</b>' : '') + '</span></div>').join('') + '</div>' : '';
+  const ar = (getYearData().fixed || []).filter(r => r.name === '구독서비스');
+  const annualCur = ar.reduce((a, r) => a + evalFormula(r.formula), 0), total = Math.round(plan.total);
+  let cmp;
+  if (!ar.length) cmp = '연예산 고정에 \'구독서비스\' 줄이 아직 없어요.';
+  else if (Math.abs(annualCur - total) < 1) cmp = '✅ 연예산 고정 \'구독서비스\' ' + formatKRW(Math.round(annualCur)) + ' = 구독 1년 합계와 같아요.';
+  else cmp = '⚠️ 연예산 고정 \'구독서비스\'는 ' + formatKRW(Math.round(annualCur)) + '이고, 구독 1년 합계는 ' + formatKRW(total) + '이에요 (' + (annualCur > total ? formatKRW(Math.round(annualCur - total)) + ' 많아요' : formatKRW(Math.round(total - annualCur)) + ' 적어요') + ').';
+  const same = ar.length && Math.abs(annualCur - total) < 1;
+  return '<div class="card" style="margin-bottom:12px"><div class="card-title">📊 ' + currentYear + '년 구독 한눈에</div>' +
+    '<div class="sb-top"><div><div class="sb-k">1년에 총</div><div class="sb-v">' + formatKRW(total) + '</div></div><div style="text-align:right"><div class="sb-k">한 달 평균</div><div class="sb-v" style="color:var(--accent)">' + formatKRW(Math.round(plan.avg)) + '</div></div></div>' +
+    '<div class="sb-split"><div>🔁 <b>매달 나가는 돈</b> (월간 ' + plan.monthlyCnt + '개)<br><b>' + formatKRW(plan.monthlyBase) + '</b></div><div>📆 <b>몇 달에 한 번 나가는 돈</b> (' + plan.lumps.length + '개)<br>1년에 <b>' + formatKRW(Math.round(plan.lumpTotal)) + '</b></div></div>' +
+    lumpHtml +
+    '<div style="font-size:12px;color:var(--text2);margin:10px 0 4px">달별로 나가는 돈 <span style="color:#e2b96b">(노란색 = 매달 나가는 돈보다 많이 나가는 달)</span></div><div class="sb-grid">' + cells + '</div>' +
+    '<div style="font-size:12px;margin-top:10px;line-height:1.6">' + cmp + '</div>' +
+    (same ? '' : '<button onclick="syncSubsToAnnual()" style="width:100%;margin-top:8px;background:rgba(63,185,80,0.1);color:#3fb950;border:1px solid #238636;border-radius:8px;padding:8px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">📋 연예산 고정 \'구독서비스\'를 ' + formatKRW(total) + '(1년 합계)으로 맞추기</button>') +
+    '</div>';
 }
 
 // 만료 여부: endDate(YYYY-MM)가 현재 달보다 과거면 만료
@@ -6276,8 +6324,9 @@ function renderTab6() {
       </div>
     </div>
     ${notAddedCount > 0 ? `<button onclick="addAllSubsToHistory()" style="width:100%;background:rgba(88,166,255,0.15);color:var(--accent);border:1px solid var(--accent);border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">📥 이번 달 전체 내역 추가 (${notAddedCount}개 미등록)</button>` : `<div style="text-align:center;font-size:12px;color:#3fb950;padding:4px 0">✓ 이번 달 구독 내역 모두 등록됨</div>`}
-    <button onclick="syncSubsToAnnual()" style="width:100%;margin-top:8px;background:rgba(63,185,80,0.1);color:#3fb950;border:1px solid #238636;border-radius:8px;padding:8px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">📋 연예산 고정지출에 추가</button>
   </div>`;
+
+  html += subsOverviewHtml();
 
   // 7일 이내 결제 예정 알림
   if (upcoming.length > 0) {
