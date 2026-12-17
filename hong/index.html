@@ -481,6 +481,8 @@
   .branch .node.node2 .r1 { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   .branch .node.node2 .r2 { font-size: 11px; color: var(--text2); }
   /* 고정지출 날짜 입력칸 */
+  .plan-tag { font-size: 10px; color: #b7791f; background: rgba(226,185,107,0.2); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+  .fx-amt { font-size: 11px; background: none; border: 1px solid var(--border); border-radius: 5px; color: var(--text2); padding: 2px 6px; cursor: pointer; font-family: inherit; }
   .fixed-date-row { font-size: 11px; color: var(--text2); margin: 3px 0 5px 22px; }
   .fixed-date {
     background: var(--card2); border: 1px solid var(--border); border-radius: 6px;
@@ -1433,7 +1435,8 @@
       <h3>3️⃣ 카테고리 탭</h3>
       <ul>
         <li>고정/변동/교육/비정기 예산바 + 도넛 차트</li>
-        <li>고정지출 체크박스 클릭 → 내역 자동 등록</li>
+        <li>고정지출은 그 달에 앱을 처음 열 때 내역에 미리 등록 (⏳ 확인 전)</li>
+        <li>통장에서 빠져나갔으면 체크 → 확인 완료 (해제해도 내역은 안 지워져요)</li>
       </ul>
     </div>
 
@@ -1459,7 +1462,7 @@
       <h3>6️⃣ 구독 탭</h3>
       <ul>
         <li>구독 서비스 등록 · 수정 · 해지</li>
-        <li>매달 1일 자동으로 내역 탭에 등록</li>
+        <li>그 달에 앱을 처음 열 때 내역 탭에 한 번에 등록</li>
         <li>7일 이내 결제 예정 알림</li>
         <li>월간 / 3개월 / 6개월 / 연간 주기 지원</li>
       </ul>
@@ -2237,7 +2240,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v119'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v120'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2571,6 +2574,26 @@ function saveData(data) {
   autoSync(data);
 }
 
+// 새 내역을 저장할 때: 같은 달 같은 항목으로 '미리 넣어 둔 고정지출'이 있으면 바꿀지 물어봄 (두 번 빠지는 것 방지)
+function saveNewTx(data) {
+  const prev = new Set((loadData().transactions || []).map(t => t.id)), hit = {};
+  data.transactions.forEach(t => {
+    if (t.type !== 'expense' || t._plan || prev.has(t.id)) return;
+    const ym = (t.date || '').slice(0, 7), k = ym + '|' + t.category;
+    const pl = data.transactions.filter(x => x._plan && x.category === t.category && (x.date || '').slice(0, 7) === ym);
+    if (!pl.length) return;
+    const o = hit[k] || (hit[k] = { name: t.category, ym: ym, plan: pl, amt: 0 }); o.amt += t.amount;
+  });
+  Object.keys(hit).forEach(k => {
+    const h = hit[k], pSum = h.plan.reduce((a, x) => a + x.amount, 0);
+    if (confirm("'" + h.name + "'은(는) " + parseInt(h.ym.slice(5)) + '월 고정지출로 ' + formatKRW(pSum) + '을 미리 넣어 뒀어요.\n방금 입력한 ' + formatKRW(h.amt) + '으로 바꿀까요?\n\n[확인] 바꾸기 (미리 넣은 건 지워요)\n[취소] 둘 다 두기')) {
+      const del = new Set(h.plan.map(x => x.id));
+      data.transactions = data.transactions.filter(x => !del.has(x.id));
+    }
+  });
+  saveData(data);
+}
+
 function formatKRW(n) {
   return n.toLocaleString('ko-KR') + '원';
 }
@@ -2844,7 +2867,7 @@ function init() {
   document.getElementById('inputDate').value = toLocalYMD(now);
   setType('expense', true);
   setSyncBtnLabels();
-  autoAddSubscriptions(); // 매달 첫 실행 시 구독 자동 등록
+  if (!localStorage.getItem('my_fb_optin')) runMonthlyAuto(true);   // 구독·고정지출 자동 등록 (폰·PC 연동 중이면 동기화가 끝난 뒤에 실행 → fbReconcile)
   setTimeout(checkSubRenewals, 900);   // 종료달이 된 구독은 재구독할지 물어봐요
   renderAll();
 }
@@ -2907,7 +2930,7 @@ function addTransaction() {
 
   const data = loadData();
   data.transactions.push({ id: String(Date.now()), date, type: currentType, category, amount, memo });
-  saveData(data);
+  saveNewTx(data);
   if (memo) learnBudgetItem(memo, document.getElementById('inputGroup').value, category);
 
   // 부채상환이면 자산탭 부채 잔액 자동 감액
@@ -3183,7 +3206,7 @@ function renderTab1() {
             <span class="tx-amount">${t.type === 'income' ? '+' : t.type === 'saving' ? '↓' : '-'}${formatKRW(t.amount)}</span>
           </div>
           <div class="tx-bottom">
-            <span class="tx-memo">${badge}${t.category}</span>
+            <span class="tx-memo">${badge}${t.category}${t._plan ? ' <span class="plan-tag">⏳ 확인 전</span>' : ''}</span>
           </div>
         </div>
         ${!selectMode ? `
@@ -5095,7 +5118,7 @@ function doImport(txs) {
     const key = t.memo + t.date + t.amount;
     if (!existingIds.has(key)) { data.transactions.push(t); existingIds.add(key); added++; }
   });
-  saveData(data);
+  saveNewTx(data);
   currentMonth = txs[0].date.slice(0, 7);
   renderAll();
   alert(`${added}건을 가져왔습니다! (중복 ${txs.length - added}건 제외)`);
@@ -5522,7 +5545,7 @@ function confirmOCRChecklistImport() {
       memo: tx.merchant,
     });
   });
-  saveData(data);
+  saveNewTx(data);
   renderAll();
   closeKakaoModal();
   alert(`✅ ${selected.length}건 저장했어요!`);
@@ -5682,7 +5705,7 @@ function confirmOCRImport() {
 
   const data = loadData();
   data.transactions.push(tx);
-  saveData(data);
+  saveNewTx(data);
   currentMonth = date.slice(0, 7);
   renderAll();
   closeKakaoModal();
@@ -5961,12 +5984,16 @@ function getEffectiveMonths() {
 function toggleFixedItem(itemName, amount, dateInputId) {
   const ym = catMonth;
   const data = loadData();
-  const existIdx = data.transactions.findIndex(t =>
-    t.category === itemName && t.date.startsWith(ym) && t.type === 'expense'
-  );
-  if (existIdx >= 0) {
-    if (!confirm(itemName + ' 내역을 삭제할까요?')) { renderAll(); return; }  // 취소 → 체크 복원
-    data.transactions.splice(existIdx, 1);
+  const mine = data.transactions.filter(t => t.category === itemName && t.date.startsWith(ym) && t.type === 'expense');
+  if (mine.length) {   // 내역이 있으면 체크 = 빠져나간 걸 확인, 해제 = 확인 전으로 되돌림 (내역은 지우지 않음)
+    const subMap = subMapById(), on = mine.some(t => txUnconfirmed(t, subMap)), subs = loadSubs();
+    let subN = 0;
+    mine.forEach(t => {
+      const s = t._subId && subs.find(x => x.id === t._subId);
+      if (s) { s.paid = s.paid || {}; if (on) s.paid[ym] = true; else delete s.paid[ym]; subN++; }
+      else if (on) delete t._plan; else t._plan = true;
+    });
+    if (subN) saveSubs(subs);
   } else {
     let amt = amount;
     if (!amt || amt <= 0) {
@@ -6347,7 +6374,46 @@ function autoAddSubscriptions() {
   saveData(data);
   localStorage.setItem(AUTO_SUB_KEY, ym);
   // 렌더링 후 토스트 (렌더링이 끝난 뒤 표시되도록 약간 지연)
-  setTimeout(() => showToast(`🔄 ${toAdd.length}개 구독이 이번 달 내역에 자동 등록됐어요`), 600);
+  return toAdd.length;
+}
+
+// 매달 첫 실행 시 연예산 고정지출을 한 달 금액으로 미리 등록 ('확인 전' 표시)
+// 항목마다 autoYm에 등록한 달을 적어 둬서, 지운 항목이 같은 달에 되살아나지 않아요
+function autoAddFixed() {
+  const now = new Date(), ym = toYM(now), y = ym.slice(0, 4), m = now.getMonth() + 1;
+  const all = loadAnnual(), d = all[y];
+  if (!d || !Array.isArray(d.fixed)) return 0;
+  const start = d._start || 1, end = d._end || 12;
+  if (m < start || m > end) return 0;
+  const data = loadData(), has = new Set(data.transactions.filter(t => t.type === 'expense' && (t.date || '').slice(0, 7) === ym).map(t => t.category));
+  const maxDay = new Date(now.getFullYear(), m, 0).getDate(), hasSubs = loadSubs().length > 0;
+  let added = 0, marked = false;
+  d.fixed.forEach(r => {
+    if (!r.name || r.autoYm === ym) return;
+    if (r.name === '구독서비스' && hasSubs) return;              // 구독은 구독 탭에서 하나씩 들어가요
+    const amt = fixedMonthAmount(r, y, ym, end - start + 1);
+    if (!(amt > 0)) return;
+    r.autoYm = ym; marked = true;
+    if (has.has(r.name)) return;                                // 이미 입력한 항목은 건너뜀
+    const day = Math.min(r.payDay || suggestPayDay(r.name) || 1, maxDay);
+    data.transactions.push({ id: String(Date.now() + Math.random()), date: ym + '-' + String(day).padStart(2, '0'), type: 'expense', category: r.name, amount: amt, memo: r.name, _plan: true });
+    has.add(r.name); added++;
+  });
+  if (added) saveData(data);
+  if (marked) saveAnnual(all);
+  return added;
+}
+function fixedMonthAmount(r, y, ym, months) {   // 연예산 ÷ 기간 달수 (한도를 다시 정했으면 그 금액)
+  const ov = (loadLimitOv()[y] || {})[r.name];
+  return Math.round(ov && ym >= ov.from ? ov.amount : evalFormula(r.formula) / months);
+}
+function runMonthlyAuto(noRender) {
+  let s = 0, f = 0;
+  try { s = autoAddSubscriptions() || 0; } catch (e) { console.warn(e); }
+  try { f = autoAddFixed() || 0; } catch (e) { console.warn(e); }
+  if (!s && !f) return;
+  if (!noRender) fbRender();
+  setTimeout(() => showToast('🔄 이번 달 나갈 돈을 미리 넣었어요: ' + [f ? '고정지출 ' + f + '개' : '', s ? '구독 ' + s + '개' : ''].filter(Boolean).join(' · ')), 600);
 }
 
 function renderTab6() {
@@ -7806,22 +7872,30 @@ function getMonthlyBudgetFromAnnual() {
 }
 
 // 이 달 고정비 체크 현황 (통장 이체내역과 맞춰 볼 때 누락 방지용)
+// 고정비 확인 여부: 미리 넣은 내역(_plan)은 체크해야 확인됨. 구독은 구독 탭 체크와 같은 값을 씀(2026-12부터)
+const SUB_CHECK_FROM = '2026-12';
+function txUnconfirmed(t, subMap) {
+  if (t._plan) return true;
+  const ym = (t.date || '').slice(0, 7);
+  return !!(t._subId && ym >= SUB_CHECK_FROM && subMap[t._subId] && !subPaidIn(subMap[t._subId], ym));
+}
+function subMapById() { const o = {}; loadSubs().forEach(s => { o[s.id] = s; }); return o; }
 function fixedStatus(ym) {
   const y = ym.slice(0, 4), rows = ((loadAnnual()[y] || {}).fixed || []).filter(r => r.name);
   const seen = {}, items = rows.filter(r => !seen[r.name] && (seen[r.name] = true));
   const txs = loadData().transactions || [];
-  const done = {}, lastDay = {};
+  const done = {}, lastDay = {}, wait = {}, subMap = subMapById();
   txs.forEach(t => {
     if (t.type !== 'expense' || !t.category) return;
     const m = (t.date || '').slice(0, 7);
-    if (m === ym) done[t.category] = true;
+    if (m === ym) { done[t.category] = true; if (txUnconfirmed(t, subMap)) { const dd = parseInt(t.date.slice(8, 10)); if (!wait[t.category] || dd < wait[t.category]) wait[t.category] = dd; } }
     else if (m < ym && (!lastDay[t.category] || t.date > lastDay[t.category].date)) lastDay[t.category] = t;   // 지난 달들 중 가장 최근 입력일
   });
   const now = new Date(), nowYM = toYM(now), today = now.getDate();
   const missing = [], upcoming = []; let doneN = 0;
   items.forEach(r => {
-    if (done[r.name]) { doneN++; return; }
-    const day = r.payDay || (lastDay[r.name] ? parseInt(lastDay[r.name].date.slice(8, 10)) : 0);   // 정해 둔 결제일 → 없으면 지난 입력일 → 없으면 모름
+    if (done[r.name] && !wait[r.name]) { doneN++; return; }
+    const day = wait[r.name] || r.payDay || (lastDay[r.name] ? parseInt(lastDay[r.name].date.slice(8, 10)) : 0);   // 정해 둔 결제일 → 없으면 지난 입력일 → 없으면 모름
     const due = ym < nowYM ? true : ym > nowYM ? false : (day ? day <= today : today >= 25);   // 결제일을 모르면 25일부터 알림
     (due ? missing : upcoming).push({ n: r.name, day: day, known: !!day });
   });
@@ -7855,10 +7929,11 @@ function renderBudgetBars() {
     + (d.debtRepay||[]).reduce((s,r) => s + evalFormula(r.formula), 0)) / getEffectiveMonths());
   const { saving: savingActual } = calcSummary(getMonthTx(catMonth));
 
+  const _subMap = subMapById();
   const fxs = fixedStatus(catMonth);
   const fxUp = fxs.upcoming.length ? '<br><span style="color:var(--text2)">⏳ 아직 결제일 전: ' + fxs.upcoming.map(fxLabel).join(', ') + '</span>' : '';
   const fxHtml = fxs.total ? (fxs.missing.length
-    ? '<div class="fx-sum miss">🔴 <b>결제일이 지났는데 체크 안 한 고정비 ' + fxs.missing.length + '개</b> <small>(전체 ' + fxs.total + '개 중 ' + fxs.done + '개 체크)</small><br><b>' + fxs.missing.map(fxLabel).join(', ') + '</b><br><span style="color:var(--text2)">통장 이체내역과 맞춰 보고 아래에서 체크하세요.</span>' + fxUp + '</div>'
+    ? '<div class="fx-sum miss">🔴 <b>결제일이 지났는데 체크 안 한 고정비 ' + fxs.missing.length + '개</b> <small>(전체 ' + fxs.total + '개 중 ' + fxs.done + '개 체크)</small><br><b>' + fxs.missing.map(fxLabel).join(', ') + '</b><br><span style="color:var(--text2)">통장에서 빠져나간 걸 확인하고 아래에서 체크하세요.</span>' + fxUp + '</div>'
     : '<div class="fx-sum">✅ <b>결제일이 지난 고정비는 모두 체크 완료</b> <small>(전체 ' + fxs.total + '개 중 ' + fxs.done + '개)</small>' + fxUp + '</div>') : '';
   document.getElementById('budgetBars').innerHTML = fxHtml + sections.map(({ key, color, label, rows }) => {
     const isFixed   = key === 'fixed';
@@ -7909,7 +7984,9 @@ function renderBudgetBars() {
         ? `${isYr ? '올해 ' : ''}${formatKRW(iSpent)} / ${formatKRW(iBudget)} (${iPct}%)`
         : iSpent > 0 ? formatKRW(iSpent) : '';
       const existTx   = isFixed ? txs.find(t => t.category === r.name && t.date.startsWith(catMonth)) : null;
-      const isChecked = isFixed && !!existTx;
+      const mineTx    = isFixed ? txs.filter(t => t.category === r.name) : [];
+      const waitN     = mineTx.filter(t => txUnconfirmed(t, _subMap)).length;
+      const isChecked = isFixed && !!existTx && waitN === 0;
       const now = new Date();
       const defDate = catMonth === toYM(now) ? toLocalYMD(now) : catMonth + '-01';
       const dateVal = existTx ? existTx.date : defDate;
@@ -7930,7 +8007,7 @@ function renderBudgetBars() {
           </label>
           <span class="budget-item-amt" style="${iOver?'color:#f85149':''}'">${iAmt}</span>
         </div>
-        ${isFixed ? `<div class="fixed-date-row">📅 ${dateInput}</div>` : ''}
+        ${isFixed ? `<div class="fixed-date-row">📅 ${dateInput}${mineTx.length === 1 ? ` <button class="fx-amt" onclick="_iaEditing=false;openEditModal('${mineTx[0].id}')">✏️ 금액 수정</button>` : ''}${waitN ? ` <span class="plan-tag">⏳ 확인 전${mineTx.length > 1 ? ' ' + waitN + '/' + mineTx.length : ''}</span>` : ''}</div>` : ''}
         <div class="budget-bar-bg" style="height:4px">
           <div class="budget-bar" style="width:${iPct}%;background:${iBar}"></div>
         </div>
@@ -8683,6 +8760,7 @@ function fbReconcile(manual) {
     fbFlush();
     fbSetStatus('synced');
     if (down) fbRender();
+    runMonthlyAuto();   // 최신 데이터를 받은 다음에 넣어야 덮어쓰이지 않아요
     if (backedUp) showToast('☁️ 연동 완료! 이 기기에 있던 예전 데이터 ' + backedUp + '건은 따로 보관해 뒀어요', '#4285f4');
     else if (manual) showToast('☁️ 동기화 완료 · 받음 ' + down + '건 · 올림 ' + up + '건' + fbAccountLabel(), '#4285f4');
   }).catch(e => {
@@ -8703,7 +8781,7 @@ function fbStart() {
 }
 
 // 폰을 다시 열었을 때 · 인터넷이 다시 연결됐을 때 최신으로 맞춤
-document.addEventListener('visibilitychange', () => { if (!document.hidden && fbUser) fbReconcile(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (fbUser) fbReconcile(false); else if (!localStorage.getItem(FB_OPTIN_KEY)) runMonthlyAuto(); });
 window.addEventListener('online', () => { if (fbUser) fbReconcile(false); });
 
 // 안전망: 저장 감지를 놓쳐도 3초마다 한 번 더 확인해서 올림
@@ -8744,7 +8822,7 @@ function fbInit() {
   firebase.auth().onAuthStateChanged(user => {
     fbUser = user;
     if (user) { if (btn) btn.style.display = 'none'; fbStart(); }
-    else { fbSetStatus('off'); if (btn) btn.style.display = 'inline-block'; }
+    else { runMonthlyAuto(); fbSetStatus('off'); if (btn) btn.style.display = 'inline-block'; }
   });
 }
 fbInit();
