@@ -2236,7 +2236,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v116'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v117'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2844,6 +2844,7 @@ function init() {
   setType('expense', true);
   setSyncBtnLabels();
   autoAddSubscriptions(); // 매달 첫 실행 시 구독 자동 등록
+  setTimeout(checkSubRenewals, 900);   // 종료달이 된 구독은 재구독할지 물어봐요
   renderAll();
 }
 
@@ -6191,6 +6192,63 @@ function subsOverviewHtml() {
     '</div>';
 }
 
+// ============================================================
+// 🔔 종료달이 되면 "다음 기간도 재구독할까요?" 물어보기
+// (계속 구독 체크한 건 묻지 않고 자동으로 이어져요)
+// ============================================================
+const SUB_SNOOZE_KEY = 'my_sub_renew_snooze';
+function subRenewalDue() {
+  const nowYM = toYM(new Date());
+  return loadSubs().filter(s => s.status === 'active' && s.endDate && !s.renew && s.renewAsked !== s.endDate && nowYM >= s.endDate);
+}
+function subNextEnd(s) {
+  const add = s.cycle === 'yearly' ? 12 : s.cycle === 'biannual' ? 6 : s.cycle === 'quarterly' ? 3 : 1;
+  const [y, m] = s.endDate.split('-').map(Number);
+  return toYM(new Date(y, m - 1 + add, 1));
+}
+function checkSubRenewals() {
+  const due = subRenewalDue(); if (!due.length) return;
+  const today = new Date(), ymd = today.getFullYear() + '-' + (today.getMonth() + 1) + '-' + today.getDate();
+  if (localStorage.getItem(SUB_SNOOZE_KEY) === ymd) return;      // 오늘은 '나중에'를 눌렀어요
+  subRenewModal();
+}
+function subRenewModal() {
+  const old = document.getElementById('subRenewModal'); if (old) old.remove();
+  const due = subRenewalDue(); if (!due.length) return;
+  const nowYM = toYM(new Date());
+  const fmtYM = ym => ym.slice(0, 4) + '년 ' + parseInt(ym.slice(5)) + '월';
+  const rows = due.map(s => '<div class="ia-pf-row" style="display:block;cursor:default;padding:10px 4px"><div><b>' + iaEsc(s.name) + '</b> <small style="color:var(--text2)">' + (s.endDate === nowYM ? fmtYM(s.endDate) + '에 이용 기간이 끝나요' : fmtYM(s.endDate) + '에 이용 기간이 끝났어요') + '</small></div>' +
+    '<div style="display:flex;gap:6px;align-items:center;margin:6px 0"><span style="font-size:12px;color:var(--text2)">다음 결제 금액</span><input id="srAmt_' + s.id + '" inputmode="numeric" value="' + fmtN(s.amount) + '" oninput="onNumInput(this)" style="width:110px;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);text-align:right"><span style="font-size:12px">원</span></div>' +
+    '<div style="display:flex;gap:6px"><button class="ia-pf-apply" style="flex:1" onclick="subRenewYes(\'' + s.id + '\')">🔁 재구독 (' + fmtYM(subNextEnd(s)) + '까지)</button><button class="ia-pf-cancel" style="flex:1" onclick="subRenewNo(\'' + s.id + '\')">해지할래요</button></div></div>').join('');
+  const bg = document.createElement('div'); bg.className = 'ia-modal-bg'; bg.id = 'subRenewModal';
+  bg.onclick = e => { if (e.target === bg) subRenewLater(); };
+  bg.innerHTML = '<div class="ia-modal"><div class="ia-h">🔔 구독 재구독 확인</div><div class="ia-note" style="margin:0 0 6px">이용 기간이 끝나는(끝난) 구독이에요. <b>다음 기간도 재구독할까요?</b><br>재구독하면 이용 기간이 한 주기 늘어나고, 해지하면 더 이상 결제로 계산하지 않아요.</div><div class="ia-pf-list">' + rows + '</div><div class="ia-pf-foot"><button class="ia-pf-cancel" onclick="subRenewLater()">나중에 (오늘은 그만 묻기)</button></div></div>';
+  document.body.appendChild(bg);
+}
+function subRenewLater() {
+  const t = new Date(); localStorage.setItem(SUB_SNOOZE_KEY, t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate());
+  const m = document.getElementById('subRenewModal'); if (m) m.remove();
+}
+function subRenewYes(id) {
+  const subs = loadSubs(), s = subs.find(x => x.id === id); if (!s) return;
+  const amt = parseN((document.getElementById('srAmt_' + id) || {}).value || '') || s.amount;
+  const oldEnd = s.endDate;
+  s.amount = amt; s.renewAsked = oldEnd; s.endDate = subNextEnd(s);
+  saveSubs(subs);
+  showToast("🔁 '" + s.name + "' 재구독으로 계산해요 (" + s.endDate.slice(0, 4) + '년 ' + parseInt(s.endDate.slice(5)) + '월까지)', '#4285f4');
+  afterSubRenewAnswer();
+}
+function subRenewNo(id) {
+  const subs = loadSubs(), s = subs.find(x => x.id === id); if (!s) return;
+  s.renewAsked = s.endDate; saveSubs(subs);
+  showToast("'" + s.name + "'은(는) 해지로 보고 더 이상 결제로 계산하지 않아요");
+  afterSubRenewAnswer();
+}
+function afterSubRenewAnswer() {
+  if (subRenewalDue().length) subRenewModal(); else { const m = document.getElementById('subRenewModal'); if (m) m.remove(); }
+  renderTab6();
+}
+
 // 만료 여부: endDate(YYYY-MM)가 현재 달보다 과거면 만료
 function isExpired(s) {
   if (!s.endDate || s.renew) return false;   // 계속 구독이면 종료달이 지나도 이어져요
@@ -6347,6 +6405,8 @@ function renderTab6() {
     ${notAddedCount > 0 ? `<button onclick="addAllSubsToHistory()" style="width:100%;background:rgba(88,166,255,0.15);color:var(--accent);border:1px solid var(--accent);border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">📥 이번 달 전체 내역 추가 (${notAddedCount}개 미등록)</button>` : `<div style="text-align:center;font-size:12px;color:#3fb950;padding:4px 0">✓ 이번 달 구독 내역 모두 등록됨</div>`}
   </div>`;
 
+  const dueN = subRenewalDue().length;
+  if (dueN) html += '<div class="card" style="border-color:#e2b96b;margin-bottom:12px"><div style="font-size:13px;color:#e2b96b;font-weight:700;margin-bottom:6px">🔔 재구독할지 정해 주세요 (' + dueN + '개)</div><div style="font-size:12px;color:var(--text2);margin-bottom:8px">이용 기간이 끝나는(끝난) 구독이 있어요: ' + subRenewalDue().map(s => iaEsc(s.name)).join(', ') + '</div><button onclick="subRenewModal()" style="width:100%;background:rgba(226,185,107,0.15);color:#e2b96b;border:1px solid #e2b96b;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">지금 답하기</button></div>';
   html += subsOverviewHtml();
 
   // 7일 이내 결제 예정 알림
@@ -6390,7 +6450,7 @@ function renderTab6() {
         <label style="font-size:13px;color:var(--text2);white-space:nowrap">종료달 (선택)</label>
         <input type="month" id="subEndDate" style="flex:1;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px;color:var(--text);font-family:inherit;font-size:13px" placeholder="">
       </div>
-      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--text2);line-height:1.5"><input type="checkbox" id="subRenew" style="margin-top:3px"><span>🔁 <b>계속 구독</b> — 종료달은 "이용 기간이 끝나는 달"이고, 그 뒤에도 같은 주기로 계속 결제해요 (예: 연간 구독이 2027년 7월에 끝나면 8월에 다시 결제)</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--text2);line-height:1.5"><input type="checkbox" id="subRenew" style="margin-top:3px"><span>🔁 <b>계속 구독</b> — 체크하면 종료달이 지나도 묻지 않고 같은 주기로 계속 결제로 계산해요. 체크하지 않으면 <b>종료달에 "재구독할까요?"</b> 하고 물어봐요. (종료달 = 이용 기간이 끝나는 달)</span></label>
       <button onclick="addSub()" style="background:var(--accent);color:var(--bg);border:none;border-radius:8px;padding:10px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">추가하기</button>
     </div>
   </div>`;
@@ -6484,7 +6544,7 @@ function renderSubRow(s, idx, today, addedThisMonth) {
           <label style="font-size:13px;color:var(--text2);white-space:nowrap">종료달</label>
           <input type="month" id="editSubEndDate" value="${s.endDate || ''}" style="flex:1;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px;color:var(--text);font-family:inherit;font-size:13px">
         </div>
-        <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--text2);line-height:1.5"><input type="checkbox" id="editSubRenew" ${s.renew ? 'checked' : ''} style="margin-top:3px"><span>🔁 <b>계속 구독</b> — 종료달 뒤에도 같은 주기로 계속 결제해요 (종료달 = 이용 기간이 끝나는 달)</span></label>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--text2);line-height:1.5"><input type="checkbox" id="editSubRenew" ${s.renew ? 'checked' : ''} style="margin-top:3px"><span>🔁 <b>계속 구독</b> — 체크하면 묻지 않고 계속 결제로 계산해요. 안 하면 종료달에 재구독할지 물어봐요.</span></label>
         <div style="display:flex;gap:8px">
           <button onclick="saveSubEdit(${idx})" style="flex:1;background:var(--accent);color:var(--bg);border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">저장</button>
           <button onclick="cancelSubEdit()" style="flex:1;background:var(--border);color:var(--text2);border:none;border-radius:8px;padding:9px;font-size:13px;cursor:pointer;font-family:inherit">취소</button>

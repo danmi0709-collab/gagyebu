@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v116';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '구독 계속 구독 체크, 달별 칸 누르면 그 달 구독 항목 보기'계속 구독' 체크(종료달 뒤에도 갱신 계산), 구독 한눈에 연도 이동';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v117';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '구독 종료달에 재구독할지 물어보기(금액 수정 가능)'계속 구독' 체크(종료달 뒤에도 갱신 계산), 구독 한눈에 연도 이동';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
