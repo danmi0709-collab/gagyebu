@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v121';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '지불방법 칸 추가(내역·고정지출·구독), 새로 입력한 지불방법은 목록에 남아요';
+const CACHE_NAME = 'gagyebu-hong-v122';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '자주 쓰는 내용을 적으면 항목·지불방법 자동 채우기';
 
 // 설치
 self.addEventListener('install', (e) => {

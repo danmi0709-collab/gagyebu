@@ -1536,6 +1536,7 @@
     </div>
     <div class="form-memo">
       <input type="text" id="inputMemo" placeholder="내용 (선택)" oninput="autoFillFromMemo(this.value)">
+      <div id="habitHint" style="display:none;font-size:11px;color:var(--accent);margin-top:4px"></div>
     </div>
     <div class="form-row" style="margin-bottom:14px">
       <div class="form-group">
@@ -2252,7 +2253,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v121'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v122'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2873,6 +2874,16 @@ function parseNL() {
     if (opt) catSel.value = res.category;
   }
 
+  // 항목을 안 적었으면 지난 기록대로 (적었으면 지불방법만)
+  habitReset();
+  if (res.memo && res.type === 'expense') {
+    if (res.category || res.groupKey) _manCat = true;
+    autoFillFromMemo(res.memo);
+    _manCat = false;
+    if (!res.category && !res.groupKey) { const h = habitFor(res.memo), c = document.getElementById('inputCategory').value; if (h && h.category === c) { res.category = c; res.groupKey = document.getElementById('inputGroup').value; } }
+  }
+  const nlPay = res.type === 'expense' ? document.getElementById('inputPay').value : '';
+
   // 결과 표시
   const grpLabel = res.groupKey ? (SEC_TO_GROUP[res.groupKey]||'') : (res.type==='income'?'수입':'');
   const parts = [
@@ -2881,6 +2892,7 @@ function parseNL() {
     grpLabel, res.category,
     formatKRW(res.amount),
     res.memo ? `"${res.memo}"` : '',
+    nlPay ? '💳 ' + nlPay : '',
   ].filter(Boolean);
   resEl.textContent = '✅ ' + parts.join(' · ') + '  —  확인 후 저장 누르세요!';
   resEl.style.color = '#3fb950';
@@ -2978,7 +2990,7 @@ function autoFillFromItem(itemName) {
   const memoEl = document.getElementById('inputMemo');
   // 이미 직접 입력한 값이 있으면 덮어쓰지 않음
   if (!amtEl.value)  amtEl.value  = recent.amount;
-  if (!memoEl.value) memoEl.value = recent.memo || '';
+  if (!memoEl.value && recent.memo) { memoEl.value = recent.memo; const h = habitFor(recent.memo, currentType); applyHabitPay(h ? h.pay : ''); }
 }
 
 function buildCategorySelect() {
@@ -3025,6 +3037,7 @@ function addTransaction() {
   document.getElementById('inputAmount').value = '';
   document.getElementById('inputMemo').value = '';
   fillPaySelect('inputPay', '');
+  habitReset();
 
   // 입력한 달로 이동
   currentMonth = date.slice(0, 7);
@@ -4942,6 +4955,7 @@ function learnMerchant(merchant, category) {
 // 가맹점명으로 카테고리 추측 — 학습 데이터 우선, 그 다음 키워드
 function guessCategory(name) {
   if (!name) return '기타';
+  const hb = habitFor(name); if (hb && hb.category) return hb.category;   // 0. 지난 기록
   // 1. 학습된 패턴 먼저
   const mem = loadMerchantMem();
   if (mem[name.trim()]) return mem[name.trim()];
@@ -5193,13 +5207,18 @@ function showImportPreview(elId, txs) {
   el.classList.add('show');
 }
 
+function importPay(t) {   // 가져온 내역에 지난 기록의 지불방법 채우기
+  if (t.type !== 'expense' || t.pay) return t;
+  const h = habitFor(t.memo); if (h && h.pay) t.pay = h.pay;
+  return t;
+}
 function doImport(txs) {
   const data = loadData();
   const existingIds = new Set(data.transactions.map(t => t.memo + t.date + t.amount));
   let added = 0;
   txs.forEach(t => {
     const key = t.memo + t.date + t.amount;
-    if (!existingIds.has(key)) { data.transactions.push(t); existingIds.add(key); added++; }
+    if (!existingIds.has(key)) { importPay(t); data.transactions.push(t); existingIds.add(key); added++; }
   });
   saveNewTx(data);
   currentMonth = txs[0].date.slice(0, 7);
@@ -5619,14 +5638,14 @@ function confirmOCRChecklistImport() {
   if (!selected.length) { alert('항목을 선택해주세요.'); return; }
   const data = loadData();
   selected.forEach(tx => {
-    data.transactions.push({
+    data.transactions.push(importPay({
       id: String(Date.now() + Math.random()),
       date: tx.date,
       type: tx.type,
       category: guessCategory(tx.merchant),
       amount: tx.amount,
       memo: tx.merchant,
-    });
+    }));
   });
   saveNewTx(data);
   renderAll();
@@ -5787,7 +5806,7 @@ function confirmOCRImport() {
   };
 
   const data = loadData();
-  data.transactions.push(tx);
+  data.transactions.push(importPay(tx));
   saveNewTx(data);
   currentMonth = date.slice(0, 7);
   renderAll();
@@ -6147,18 +6166,56 @@ function guessBudgetItem(memo) {
   return null;
 }
 
-function autoFillFromMemo(val) {
-  const guess = guessBudgetItem(val);
-  if (!guess) return;
-  const groupSel = document.getElementById('inputGroup');
-  if (!groupSel) return;
-  // 그룹 설정
-  const opt = [...groupSel.options].find(o => o.value === guess.group);
-  if (opt) {
-    groupSel.value = guess.group;
-    buildItemSelect(guess.group, 'inputCategory', guess.item);
+// ✨ 자주 쓰는 내용 자동 채우기: 같은 내용을 입력한 지난 내역(최근 5건)에서 가장 많이 쓴 항목·지불방법
+// 자동 등록된 구독·확인 전 고정지출은 빼요 (예: 컬리 구독료 때문에 컬리 장보기가 '구독서비스'로 채워지지 않게)
+function habitNorm(v) { return String(v || '').replace(/\s+/g, '').toLowerCase(); }
+function habitFor(memo, type) {
+  const key = habitNorm(memo); type = type || 'expense';
+  if (key.length < 2) return null;
+  const by = {};
+  (loadData().transactions || []).forEach((t, i) => {
+    if (t.type !== type || t._subId || t._plan) return;
+    const k = habitNorm(t.memo); if (k.length < 2) return;
+    (by[k] || (by[k] = [])).push({ t: t, i: i });
+  });
+  let hit = by[key];                                            // 1) 똑같은 내용
+  if (!hit) {                                                   // 2) 지난 내용이 들어 있음 ('컬리 장보기' ⊃ '컬리'), 가장 긴 것
+    const k = Object.keys(by).filter(x => key.indexOf(x) >= 0).sort((x, y) => y.length - x.length)[0];
+    if (k) hit = by[k];
   }
+  if (!hit) return null;
+  hit.sort((x, y) => (y.t.date || '').localeCompare(x.t.date || '') || y.i - x.i);   // 최신순
+  const top = vals => { const c = {}; let best = ''; vals.forEach(v => { c[v] = (c[v] || 0) + 1; }); vals.forEach(v => { if (!best || c[v] > c[best]) best = v; }); return best; };   // 같은 횟수면 최근 것
+  return { memo: hit[0].t.memo, category: top(hit.slice(0, 5).map(x => x.t.category).filter(Boolean)), pay: top(hit.filter(x => x.t.pay).slice(0, 5).map(x => x.t.pay)) };
 }
+let _manCat = false, _manPay = false, _autoPay = '';   // 직접 고른 칸은 자동으로 바꾸지 않아요
+function habitReset() { _manCat = false; _manPay = false; _autoPay = ''; const h = document.getElementById('habitHint'); if (h) h.style.display = 'none'; }
+function applyHabitPay(pay) {
+  if (_manPay || currentType === 'income') return false;
+  const el = document.getElementById('inputPay');
+  if (pay) { fillPaySelect('inputPay', pay); _autoPay = pay; return true; }
+  if (_autoPay && el.value === _autoPay) fillPaySelect('inputPay', '');   // 내용을 바꿔서 더는 안 맞으면 비움
+  _autoPay = '';
+  return false;
+}
+function autoFillFromMemo(val) {
+  const hint = document.getElementById('habitHint'), h = habitFor(val, currentType), done = [];
+  hint.style.display = 'none';
+  const guess = h && h.category ? { group: getCategoryBudgetKey(h.category, currentType), item: h.category } : guessBudgetItem(val);
+  const groupSel = document.getElementById('inputGroup');
+  if (guess && groupSel && !_manCat && [...groupSel.options].some(o => o.value === guess.group)) {
+    const known = currentType !== 'expense' || getItemsForGroup(guess.group).indexOf(guess.item) >= 0;   // 연예산에 없는 옛 항목이면 건너뜀
+    if (known) {
+      groupSel.value = guess.group;
+      buildItemSelect(guess.group, 'inputCategory', guess.item);
+      if (h) done.push((SEC_TO_GROUP[guess.group] ? SEC_TO_GROUP[guess.group] + ' · ' : '') + guess.item);
+    }
+  }
+  if (applyHabitPay(h ? h.pay : '')) done.push('💳 ' + h.pay);
+  if (done.length) { hint.textContent = '✨ 지난 기록대로 채웠어요: ' + done.join(' · '); hint.style.display = 'block'; }
+}
+['inputGroup', 'inputCategory'].forEach(id => document.getElementById(id).addEventListener('change', () => { _manCat = true; }));
+document.getElementById('inputPay').addEventListener('change', () => { _manPay = true; });
 
 // ===== 구독서비스 탭 (Tab 6) =====
 const SUBS_KEY     = 'my_subscriptions';
