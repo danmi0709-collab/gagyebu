@@ -242,10 +242,13 @@
   .ts-row input { flex: 1; min-width: 0; padding: 9px 10px; font-size: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
   .ts-x { background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--text2); padding: 0 10px; cursor: pointer; font-size: 12px; }
   .ts-sum { font-size: 13px; margin: 8px 0 4px; line-height: 1.6; }
-  .ts-item { display: grid; grid-template-columns: 62px 1fr auto; gap: 6px; align-items: center; padding: 7px 2px; border-top: 1px solid var(--card2); font-size: 13px; cursor: pointer; }
+  .ts-item { display: grid; grid-template-columns: 62px 1fr auto 28px; gap: 6px; align-items: center; padding: 7px 2px; border-top: 1px solid var(--card2); font-size: 13px; cursor: pointer; }
   .ts-d { font-size: 11px; color: var(--text2); line-height: 1.3; }
   .ts-m { min-width: 0; } .ts-m small { color: var(--text2); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ts-a { font-weight: 700; white-space: nowrap; }
+  .ts-del { background: none; border: none; color: var(--text2); font-size: 16px; cursor: pointer; padding: 4px; line-height: 1; }
+  .ts-del:hover { color: #f85149; }
+  .ts-dup { color: #e2b96b; font-size: 11px; font-weight: 700; }
   .ts-item mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; }
   .ts-more { width: 100%; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text2); cursor: pointer; }
   .month-summary {
@@ -2222,7 +2225,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v112'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v113'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2970,6 +2973,15 @@ function toggleTxSearch() {
   if (open) { const i = document.getElementById('txSearchInput'); txSearchRun(true); p.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true }); }
 }
 function txSearchRefresh() { const p = document.getElementById('txSearchPanel'); if (p && p.style.display !== 'none') txSearchRun(false); }
+function txSearchDel(id) {
+  const t = (loadData().transactions || []).find(x => x.id === id); if (!t) return;
+  if (!confirm('이 내역을 삭제할까요?\n' + t.date + ' · ' + (t.memo || t.category) + ' · ' + t.amount.toLocaleString('ko-KR') + '원\n\n(삭제하면 되돌릴 수 없어요)')) return;
+  const data = loadData();
+  data.transactions = data.transactions.filter(x => x.id !== id);
+  saveData(data);
+  renderAll();   // 검색 결과도 같이 새로 고쳐져요
+  showToast('🗑 삭제했어요');
+}
 function txSearchMore() { _tsLimit += 60; txSearchRun(false); }
 function txSearchGoMonth(ym) { currentMonth = ym; toggleTxSearch(); renderAll(); }
 function txSearchRun(reset) {
@@ -2992,11 +3004,14 @@ function txSearchRun(reset) {
   if (sum.expense) parts.push('지출 <b style="color:#f85149">' + formatKRW(sum.expense) + '</b>');
   if (sum.income) parts.push('수입 <b style="color:#3fb950">' + formatKRW(sum.income) + '</b>');
   if (sum.saving) parts.push('저축 <b style="color:#79c0ff">' + formatKRW(sum.saving) + '</b>');
+  const dupKey = t => [t.date, t.amount, t.category, (t.memo || '').trim()].join('|'), dupCnt = {};
+  hit.forEach(t => { const k = dupKey(t); dupCnt[k] = (dupCnt[k] || 0) + 1; });
+  const dupN = hit.filter(t => dupCnt[dupKey(t)] > 1).length;
   const show = hit.slice(0, _tsLimit);
-  box.innerHTML = '<div class="ts-sum">\'' + iaEsc(raw) + '\' <b>' + hit.length + '건</b> · ' + Object.keys(months).length + '개월에 걸쳐 있어요<br>' + parts.join(' · ') + '</div>' +
+  box.innerHTML = '<div class="ts-sum">\'' + iaEsc(raw) + '\' <b>' + hit.length + '건</b> · ' + Object.keys(months).length + '개월에 걸쳐 있어요<br>' + parts.join(' · ') + (dupN ? '<br><span class="ts-dup">⚠️ 날짜·항목·메모·금액이 똑같은 내역이 ' + dupN + '건 있어요 (중복 입력인지 확인하세요)</span>' : '') + '</div>' +
     show.map(t => '<div class="ts-item" onclick="openEditModal(\'' + t.id + '\')" title="눌러서 수정"><span class="ts-d">' + (t.date || '').slice(0, 4) + '<br>' + (t.date || '').slice(5).replace('-', '.') + '</span>' +
-      '<span class="ts-m"><b>' + mark(t.memo || '(메모 없음)') + '</b><small>' + mark(t.category) + ' · <a href="javascript:void(0)" onclick="event.stopPropagation();txSearchGoMonth(\'' + (t.date || '').slice(0, 7) + '\')" style="color:var(--accent)">' + parseInt((t.date || '').slice(5, 7)) + '월 보기</a></small></span>' +
-      '<span class="ts-a" style="color:' + (colorOf[t.type] || 'inherit') + '">' + (signOf[t.type] || '') + t.amount.toLocaleString('ko-KR') + '원</span></div>').join('') +
+      '<span class="ts-m"><b>' + mark(t.memo || '(메모 없음)') + '</b>' + (dupCnt[dupKey(t)] > 1 ? ' <span class="ts-dup">⚠️ 중복?</span>' : '') + '<small>' + mark(t.category) + ' · <a href="javascript:void(0)" onclick="event.stopPropagation();txSearchGoMonth(\'' + (t.date || '').slice(0, 7) + '\')" style="color:var(--accent)">' + parseInt((t.date || '').slice(5, 7)) + '월 보기</a></small></span>' +
+      '<span class="ts-a" style="color:' + (colorOf[t.type] || 'inherit') + '">' + (signOf[t.type] || '') + t.amount.toLocaleString('ko-KR') + '원</span><button class="ts-del" title="삭제" onclick="event.stopPropagation();txSearchDel(\'' + t.id + '\')">✕</button></div>').join('') +
     (hit.length > show.length ? '<button class="ts-more" onclick="txSearchMore()">더 보기 (' + (hit.length - show.length) + '건 남음)</button>' : '');
 }
 

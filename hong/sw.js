@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v112';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '내역 탭 검색(🔍): 메모·항목·금액으로 전체 기간 찾기';          // deploy.py가 커밋 메시지로 자동 채움
+const CACHE_NAME = 'gagyebu-hong-v113';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '검색 결과에 ✕ 삭제 버튼과 중복 의심 표시';          // deploy.py가 커밋 메시지로 자동 채움
 
 // 설치
 self.addEventListener('install', (e) => {
