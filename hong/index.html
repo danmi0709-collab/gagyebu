@@ -237,6 +237,17 @@
   .month-label { font-size: 15px; font-weight: 700; color: #e2b96b; }
 
   /* 요약 행 */
+  .ts-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+  .ts-row { display: flex; gap: 6px; }
+  .ts-row input { flex: 1; min-width: 0; padding: 9px 10px; font-size: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
+  .ts-x { background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--text2); padding: 0 10px; cursor: pointer; font-size: 12px; }
+  .ts-sum { font-size: 13px; margin: 8px 0 4px; line-height: 1.6; }
+  .ts-item { display: grid; grid-template-columns: 62px 1fr auto; gap: 6px; align-items: center; padding: 7px 2px; border-top: 1px solid var(--card2); font-size: 13px; cursor: pointer; }
+  .ts-d { font-size: 11px; color: var(--text2); line-height: 1.3; }
+  .ts-m { min-width: 0; } .ts-m small { color: var(--text2); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ts-a { font-weight: 700; white-space: nowrap; }
+  .ts-item mark { background: #ffe58a; color: inherit; border-radius: 2px; padding: 0 1px; }
+  .ts-more { width: 100%; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text2); cursor: pointer; }
   .month-summary {
     display: flex;
     gap: 8px;
@@ -1529,6 +1540,7 @@
     <span class="month-label" id="monthLabel"></span>
     <div style="display:flex;gap:6px;align-items:center">
       <button onclick="changeMonth(1)">›</button>
+      <button class="btn-select-mode" id="btnSearch" onclick="toggleTxSearch()" title="내역 검색">🔍</button>
       <button class="btn-select-mode" id="btnSelectMode" onclick="toggleSelectMode()">선택</button>
     </div>
   </div>
@@ -1544,6 +1556,12 @@
     <div class="summary-chip chip-expense"><div class="chip-label">지출</div><div class="chip-val" id="chipExpense">0원</div></div>
     <div class="summary-chip chip-saving"><div class="chip-label" id="chipSavingLabel">저축</div><div class="chip-val" id="chipSaving">0원</div></div>
     <div class="summary-chip chip-balance"><div class="chip-label">가용잔액</div><div class="chip-val" id="chipBalance">0원</div></div>
+  </div>
+
+  <!-- 🔍 내역 검색 (전체 기간) -->
+  <div id="txSearchPanel" class="ts-panel" style="display:none">
+    <div class="ts-row"><input id="txSearchInput" type="search" placeholder="🔍 메모·항목·금액으로 검색 (예: 홈클래스)" oninput="txSearchRun(true)" autocomplete="off"><button class="ts-x" onclick="toggleTxSearch()">닫기</button></div>
+    <div id="txSearchResult"></div>
   </div>
 
   <!-- 💰 남은 돈 판 -->
@@ -2204,7 +2222,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v111'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v112'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2938,6 +2956,48 @@ function renderAll() {
   else if (activeTabN === 2) renderTab2();
   else if (activeTabN === 3) renderTab3();
   updateHeader();
+  if (typeof txSearchRefresh === 'function') txSearchRefresh();   // 검색창이 열려 있으면 결과도 새로 고침
+}
+
+// ============================================================
+// 🔍 내역 검색: 메모·항목·금액·날짜에 글자가 들어간 내역을 전체 기간에서 찾아 줘요
+// ============================================================
+let _tsLimit = 60;
+function toggleTxSearch() {
+  const p = document.getElementById('txSearchPanel'); if (!p) return;
+  const open = p.style.display === 'none';
+  p.style.display = open ? 'block' : 'none';
+  if (open) { const i = document.getElementById('txSearchInput'); txSearchRun(true); p.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true }); }
+}
+function txSearchRefresh() { const p = document.getElementById('txSearchPanel'); if (p && p.style.display !== 'none') txSearchRun(false); }
+function txSearchMore() { _tsLimit += 60; txSearchRun(false); }
+function txSearchGoMonth(ym) { currentMonth = ym; toggleTxSearch(); renderAll(); }
+function txSearchRun(reset) {
+  if (reset) _tsLimit = 60;
+  const box = document.getElementById('txSearchResult'); if (!box) return;
+  const raw = (document.getElementById('txSearchInput').value || '').trim();
+  if (!raw) { box.innerHTML = '<div style="font-size:12px;color:var(--text2);padding:8px 2px">찾고 싶은 글자를 입력하세요. 모든 달의 내역에서 찾아요. (띄어쓰기로 여러 단어를 쓰면 모두 들어간 내역만 보여요)</div>'; return; }
+  const toks = raw.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (loadData().transactions || []).filter(t => {
+    const hay = ((t.memo || '') + ' ' + (t.category || '') + ' ' + t.amount + ' ' + (t.amount || 0).toLocaleString('ko-KR') + ' ' + (t.date || '')).toLowerCase();
+    return toks.every(k => hay.indexOf(k) >= 0);
+  }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || 0);
+  if (!hit.length) { box.innerHTML = '<div style="font-size:13px;color:var(--text2);padding:10px 2px">\'' + iaEsc(raw) + '\'이(가) 들어간 내역이 없어요.</div>'; return; }
+  const sum = { expense: 0, income: 0, saving: 0 };
+  hit.forEach(t => { sum[t.type] = (sum[t.type] || 0) + t.amount; });
+  const months = {}; hit.forEach(t => { months[(t.date || '').slice(0, 7)] = 1; });
+  const mark = txt => { let h = iaEsc(txt || ''); toks.forEach(k => { if (!k) return; const e = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); h = h.replace(new RegExp('(' + e.replace(/&/g, '&amp;') + ')', 'ig'), '<mark>$1</mark>'); }); return h; };
+  const colorOf = { expense: '#f85149', income: '#3fb950', saving: '#79c0ff' }, signOf = { expense: '', income: '+', saving: '' };
+  const parts = [];
+  if (sum.expense) parts.push('지출 <b style="color:#f85149">' + formatKRW(sum.expense) + '</b>');
+  if (sum.income) parts.push('수입 <b style="color:#3fb950">' + formatKRW(sum.income) + '</b>');
+  if (sum.saving) parts.push('저축 <b style="color:#79c0ff">' + formatKRW(sum.saving) + '</b>');
+  const show = hit.slice(0, _tsLimit);
+  box.innerHTML = '<div class="ts-sum">\'' + iaEsc(raw) + '\' <b>' + hit.length + '건</b> · ' + Object.keys(months).length + '개월에 걸쳐 있어요<br>' + parts.join(' · ') + '</div>' +
+    show.map(t => '<div class="ts-item" onclick="openEditModal(\'' + t.id + '\')" title="눌러서 수정"><span class="ts-d">' + (t.date || '').slice(0, 4) + '<br>' + (t.date || '').slice(5).replace('-', '.') + '</span>' +
+      '<span class="ts-m"><b>' + mark(t.memo || '(메모 없음)') + '</b><small>' + mark(t.category) + ' · <a href="javascript:void(0)" onclick="event.stopPropagation();txSearchGoMonth(\'' + (t.date || '').slice(0, 7) + '\')" style="color:var(--accent)">' + parseInt((t.date || '').slice(5, 7)) + '월 보기</a></small></span>' +
+      '<span class="ts-a" style="color:' + (colorOf[t.type] || 'inherit') + '">' + (signOf[t.type] || '') + t.amount.toLocaleString('ko-KR') + '원</span></div>').join('') +
+    (hit.length > show.length ? '<button class="ts-more" onclick="txSearchMore()">더 보기 (' + (hit.length - show.length) + '건 남음)</button>' : '');
 }
 
 function getMonthTx(ym) {
