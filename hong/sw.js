@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v127';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '연예산 탭 맨 아래에 달별 현금흐름표(달마다 남는 돈·누적) 추가, 수입 이름의 달(성과금(4월))을 읽어서 반영';
+const CACHE_NAME = 'gagyebu-hong-v128';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '달별 현금흐름표를 연예산 탭 맨 위로 이동, 분석 탭에 달별 예산 vs 실제 비교표 추가';
 
 // 설치
 self.addEventListener('install', (e) => {

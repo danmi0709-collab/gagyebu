@@ -1308,13 +1308,15 @@
       display: grid; grid-template-columns: 360px 1fr 1fr; gap: 14px 20px; align-items: start;
     }
     #tab4 > .year-nav, #tab4 > #yr-period-picker, #tab4 > .yr-auto-note { grid-column: 1 / -1; margin-bottom: 0; }
-    #tab4 > .yr-auto-note { grid-row: 3; }
-    #tab4 > #yr-judge { grid-row: 4; }
-    #tab4 > #yr-flow { grid-column: 1; grid-row: 5; }
-    #tab4 > #yr-summary { grid-column: 1; grid-row: 6 / span 9; position: sticky; top: 12px; }
+    #tab4 > .year-nav { grid-row: 1; }
+    #tab4 > #yr-monthflow { grid-column: 1 / -1; grid-row: 2; }
+    #tab4 > #yr-period-picker { grid-row: 3; }
+    #tab4 > .yr-auto-note { grid-row: 4; }
+    #tab4 > #yr-judge { grid-row: 5; }
+    #tab4 > #yr-flow { grid-column: 1; grid-row: 6; }
+    #tab4 > #yr-summary { grid-column: 1; grid-row: 7 / span 9; position: sticky; top: 12px; }
     #tab4 > .yr-section { margin-bottom: 0; }
     #tab4 > #yr-progress, #tab4 > #yr-copy-btn-wrap { grid-column: 2 / -1; }
-    #tab4 > #yr-monthflow { grid-column: 2 / -1; }   /* 왼쪽 요약 카드와 겹치지 않게 오른쪽 칸 */
 
     /* 자금흐름: 위 요약은 가로 전체, 카드는 2열 */
     #tab7.tab-content.active {
@@ -2032,6 +2034,9 @@
     <button onclick="changeYear(1)">›</button>
   </div>
 
+  <!-- 달별 현금흐름 (연예산대로 쓰면 달마다 얼마 남나) -->
+  <div id="yr-monthflow"></div>
+
   <!-- 예산 기간 피커 -->
   <div id="yr-period-picker"></div>
   <div class="yr-auto-note">🔄 <b>자동 조정</b>: 항목 앞 칸을 체크하면, 많이 쓴 달 다음엔 한도가 줄고 적게 쓰면 늘어요. 연예산 숫자는 그대로예요. (변동·교육·활동지출 항목)<br>📅 <b>결제일</b>: 고정비 줄 맨 앞 칸이에요. 정하면 결제일이 지난 고정비만 미체크로 알려 줘요. 비워 두면 마지막 입력일로 자동 채워져요.<br>📆 <b>월/연</b>: 변동·교육·활동 줄의 작은 칸이에요. <b>월</b>은 매달 정해 두고 조절하는 돈(학원비·외식비), <b>연</b>은 1년에 몇 번 쓰는 돈(책·미용·옷)이에요. 연으로 하면 달 몫 없이 <b>올해 합계</b>로 보고, 80%·100%가 되면 색으로 알려요.</div>
@@ -2185,8 +2190,6 @@
     <input type="file" id="importAnnualFile" accept=".json" style="display:none" onchange="importAnnualJSON(event)">
   </div>
 
-  <!-- 달별 현금흐름 (연예산대로 쓰면 달마다 얼마 남나) -->
-  <div id="yr-monthflow"></div>
 </div>
 
 <!-- 탭5: 자산 -->
@@ -2275,7 +2278,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v127'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v128'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -4202,6 +4205,53 @@ function iaMergeOrphan(i) {
   renderTab2();
 }
 
+
+// ============================================================
+// 📅 달별 예산 vs 실제 (분석 탭): 연예산 달별 현금흐름표와 같은 표에 실제 입력 내역으로 계산한 값을 나란히
+//  남는 돈 = 수입 − 쓰는 돈 − 저축·상환 (실제: 내역의 수입·지출·저축)
+// ============================================================
+const _imOpen = new Set();
+let _imYear = 0;
+function imToggle(m) { if (_imOpen.has(m)) _imOpen.delete(m); else _imOpen.add(m); const b = document.getElementById('iaMonthTbl'); if (b) b.innerHTML = iaMonthTableInner(_imYear); }
+function iaMonthTableHtml(year) { _imYear = year; return '<div id="iaMonthTbl">' + iaMonthTableInner(year) + '</div>'; }
+function iaMonthTableInner(year) {
+  const d = loadAnnual()[year]; if (!d) return '';
+  const start = d._start || 1, end = d._end || 12;
+  const R = yrMonthFlow(d, start, end);
+  if (!R.rows.some(x => x.inc || x.out || x.sv)) return '';
+  const nowYM = toYM(new Date()), man = v => { const n = Math.round(v / 10000); return (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ko-KR'); };
+  const sg = v => (Math.round(v / 10000) > 0 ? '+' : '') + man(v);
+  const cl = v => Math.round(v / 10000) < 0 ? 'mf-neg' : Math.round(v / 10000) > 0 ? 'mf-pos' : '';
+  let cumB = 0, cumA = 0, doneN = 0, lastDone = null;
+  const rows = R.rows.map(x => {
+    const ym = year + '-' + String(x.m).padStart(2, '0'), st = ym < nowYM ? 'past' : ym === nowYM ? 'now' : 'future';
+    const a = st === 'future' ? null : calcSummary(getMonthTx(ym));
+    const aBal = a ? a.income - a.expense - a.saving : null;
+    if (st === 'past') { cumB += x.bal; cumA += aBal; doneN++; lastDone = { cumB: cumB, cumA: cumA }; }
+    return { x: x, ym: ym, st: st, a: a, aBal: aBal, diff: aBal === null ? null : aBal - x.bal, cdiff: st === 'past' ? cumA - cumB : null };
+  });
+  if (!doneN && !rows.some(r => r.st === 'now' && r.a && (r.a.income || r.a.expense))) return '';
+  let sum = '';
+  if (lastDone) {
+    const cd = lastDone.cumA - lastDone.cumB, proj = R.total + cd;
+    sum = '지난 ' + doneN + '달: 예산대로면 <b>' + sg(lastDone.cumB) + '만</b>, 실제는 <b>' + sg(lastDone.cumA) + '만</b> → 실제가 예산보다 <b class="' + cl(cd) + '">' + (cd >= 0 ? man(cd) + '만 원 더 남았어요' : man(-cd) + '만 원 덜 남았어요') + '</b><br>' +
+      '이 차이가 계속되면 연말 누적은 약 <b class="' + cl(proj) + '">' + sg(proj) + '만 원</b> (연예산 기준 ' + sg(R.total) + '만 원)';
+  } else sum = '아직 끝난 달이 없어요. 이번 달이 지나면 예산과 비교해 드려요.';
+  const body = rows.map(r => {
+    const x = r.x, open = _imOpen.has(x.m), cell = v => v === null ? '-' : man(v);
+    let h = '<tr class="mf-row' + (r.st === 'now' ? ' mf-now' : '') + '" onclick="imToggle(' + x.m + ')"><td>' + x.m + '월' + (r.st === 'now' ? '<small style="color:var(--text2)"> 진행중</small>' : '') + (open ? ' ▾' : '') + '</td>' +
+      '<td>' + sg(x.bal) + '</td><td class="' + (r.aBal === null ? '' : cl(r.aBal)) + '">' + (r.aBal === null ? '-' : sg(r.aBal)) + '</td>' +
+      '<td class="' + (r.diff === null || r.st === 'now' ? '' : cl(r.diff)) + '">' + (r.diff === null ? '-' : sg(r.diff)) + '</td>' +
+      '<td class="' + (r.cdiff === null ? '' : cl(r.cdiff)) + '">' + (r.cdiff === null ? '-' : sg(r.cdiff)) + '</td></tr>';
+    if (open) h += '<tr class="mf-detail"><td colspan="5">' + (r.a ? '수입 예산 ' + man(x.inc) + ' / 실제 ' + man(r.a.income) + '<br>쓰는 돈 예산 ' + man(x.out) + ' / 실제 ' + man(r.a.expense) + '<br>저축·상환 예산 ' + man(x.sv) + ' / 실제 ' + man(r.a.saving) + (r.st === 'now' ? '<br>※ 이번 달은 아직 진행 중이라 누적 차이에 넣지 않았어요' : '') : '예산 — 수입 ' + man(x.inc) + ' · 쓰는 돈 ' + man(x.out) + ' · 저축·상환 ' + man(x.sv) + ' (아직 오지 않은 달)') + '</td></tr>';
+    return h;
+  }).join('');
+  return '<div class="analysis-card"><div class="analysis-card-title">📅 ' + year + '년 달별 예산·실제 비교 <span style="font-weight:400;font-size:11px;color:var(--text2)">(남는 돈, 단위 만 원)</span></div>' +
+    '<div style="font-size:12px;line-height:1.7">' + sum + '</div>' +
+    '<table class="mf-tbl"><thead><tr><th>달</th><th>예산</th><th>실제</th><th>차이</th><th>누적 차이</th></tr></thead><tbody>' + body + '</tbody></table>' +
+    '<div style="font-size:11px;color:var(--text2);margin-top:8px;line-height:1.6">남는 돈 = 수입 − 쓰는 돈 − 저축·상환. 예산은 연예산 탭 맨 위의 달별 현금흐름표와 같은 값이에요. 차이가 +면 예산보다 더 남은 거예요. 달을 누르면 수입·지출·저축별 비교가 펼쳐져요.</div></div>';
+}
+
 function renderTab2() {
   const nowYM  = analysisMonth;
   const [ay, am] = nowYM.split('-').map(Number);
@@ -4289,6 +4339,7 @@ function renderTab2() {
     </div>
 
     ${iaScoreCardHtml(parseInt(nowYM.slice(0, 4)))}
+    ${iaMonthTableHtml(parseInt(nowYM.slice(0, 4)))}
 
     <div class="analysis-card">
       <div class="analysis-card-title">📊 ${isCurrentMonth ? '이번 달' : getMonthLabel(nowYM)} 총평</div>
@@ -7678,27 +7729,40 @@ function renderDebtRepayYrRows(rows) {
 //  - 고정·변동·교육·저축·상환: 연 금액 ÷ 기간 달수, 연 단위 항목은 언제 쓸지 몰라 고르게 나눔
 //  - 비정기: 정한 달에만(여러 달이면 나눠서), 달을 안 정했으면 고르게
 // ============================================================
-function yrIncomeMonth(r) {
-  const n = String((r && r.name) || ''), m = n.match(/(\d{1,2})\s*월/);
-  if (m && +m[1] >= 1 && +m[1] <= 12) return +m[1];
-  if (/설/.test(n)) return 2;
-  if (/추석/.test(n)) return 9;
-  return 0;
+function yrNameMonths(name) {      // 이름 속 달 읽기: "성과금(4월)" → [4], "월부강의(1월, 4월, 7월, 10월)" → [1,4,7,10]
+  const ms = [];
+  String(name || '').replace(/(\d{1,2})\s*월/g, (a, n) => { n = +n; if (n >= 1 && n <= 12 && ms.indexOf(n) < 0) ms.push(n); return a; });
+  return ms.sort((a, b) => a - b);
+}
+function yrIncomeMonths(r) {
+  const n = String((r && r.name) || ''), ms = yrNameMonths(n);
+  if (ms.length) return ms;
+  if (/설/.test(n)) return [2];
+  if (/추석/.test(n)) return [9];
+  return [];
 }
 function yrMonthFlow(d, start, end) {
   const eff = end - start + 1, rows = [], at = {};
-  for (let m = start; m <= end; m++) { const x = { m: m, inc: 0, fixed: 0, vm: 0, yr: 0, sp: 0, sv: 0, spNames: [], incNames: [] }; rows.push(x); at[m] = x; }
+  for (let m = start; m <= end; m++) { const x = { m: m, inc: 0, fixed: 0, vm: 0, yr: 0, sp: 0, sv: 0, spNames: [], incNames: [], yrNames: [] }; rows.push(x); at[m] = x; }
   const ev = r => evalFormula(r.formula), placed = [], dropped = [];
   (d.income || []).forEach(r => {
     const v = ev(r); if (!(v > 0)) return;
-    const pm = yrIncomeMonth(r);
-    if (pm && at[pm]) { at[pm].inc += v; at[pm].incNames.push(r.name); placed.push(r.name + ' → ' + pm + '월'); }
-    else if (pm) dropped.push(r.name);
-    else rows.forEach(x => { x.inc += v / eff; });
+    const pms = yrIncomeMonths(r);
+    if (pms.length) {
+      const inP = pms.filter(m => at[m]);
+      if (!inP.length) { dropped.push(r.name); return; }
+      inP.forEach(m => { at[m].inc += v / pms.length; at[m].incNames.push(r.name); });
+      placed.push(r.name + ' → ' + inP.join('·') + '월');
+    } else rows.forEach(x => { x.inc += v / eff; });
   });
   (d.fixed || []).forEach(r => { const v = ev(r); rows.forEach(x => { x.fixed += v / eff; }); });
   ['variable', 'edu', 'activity'].forEach(sec => (d[sec] || []).forEach(r => {
-    const v = ev(r); rows.forEach(x => { if (r.unit === 'year') x.yr += v / eff; else x.vm += v / eff; });
+    const v = ev(r);
+    if (r.unit === 'year') {
+      const ms = yrNameMonths(r.name);   // 연 단위 항목 이름에 달이 있으면 그 달에만 (예: 월부강의(1월, 4월))
+      if (ms.length) { ms.forEach(m => { if (at[m]) { at[m].yr += v / ms.length; at[m].yrNames.push(r.name.replace(/\s*\(.*\)\s*$/, '')); } }); placed.push(r.name.replace(/\s*\(.*\)\s*$/, '') + ' → ' + ms.join('·') + '월'); }
+      else rows.forEach(x => { x.yr += v / eff; });
+    } else rows.forEach(x => { x.vm += v / eff; });
   }));
   (d.special || []).forEach(r => {
     const v = ev(r); if (!(v > 0)) return;
@@ -7726,12 +7790,13 @@ function renderYrMonthFlow() {
     + (worst && worst.bal < 0 ? '<br>⚠️ 가장 모자란 달: <b>' + worst.m + '월</b> (' + man(worst.bal) + '만)' : '');
   const body = R.rows.map(x => {
     let r = '<tr class="mf-row" onclick="toggleMfRow(' + x.m + ')"><td>' + x.m + '월' + (_mfOpen.has(x.m) ? ' ▾' : '') + '</td><td>' + man(x.inc) + '</td><td>' + man(x.out) + '</td><td>' + man(x.sv) + '</td><td class="' + cls(x.bal) + '">' + man(x.bal) + '</td><td class="' + cls(x.cum) + '">' + man(x.cum) + '</td></tr>';
-    if (_mfOpen.has(x.m)) r += '<tr class="mf-detail"><td colspan="6">수입 ' + man(x.inc) + (x.incNames.length ? ' (' + x.incNames.map(iaEsc).join(', ') + ' 포함)' : '') + '<br>고정 ' + man(x.fixed) + ' · 변동·교육 ' + man(x.vm) + ' · 연 단위 항목(고르게) ' + man(x.yr) + ' · 비정기 ' + man(x.sp) + (x.spNames.length ? ' (' + x.spNames.map(iaEsc).join(', ') + ')' : '') + ' · 저축·상환 ' + man(x.sv) + '</td></tr>';
+    if (_mfOpen.has(x.m)) r += '<tr class="mf-detail"><td colspan="6">수입 ' + man(x.inc) + (x.incNames.length ? ' (' + x.incNames.map(iaEsc).join(', ') + ' 포함)' : '') + '<br>고정 ' + man(x.fixed) + ' · 변동·교육 ' + man(x.vm) + ' · 연 단위 항목 ' + man(x.yr) + (x.yrNames.length ? ' (' + x.yrNames.map(iaEsc).join(', ') + ' 포함)' : '(고르게)') + ' · 비정기 ' + man(x.sp) + (x.spNames.length ? ' (' + x.spNames.map(iaEsc).join(', ') + ')' : '') + ' · 저축·상환 ' + man(x.sv) + '</td></tr>';
     return r;
   }).join('');
-  const note = (R.placed.length ? '달이 정해진 수입: ' + R.placed.map(iaEsc).join(', ') + '. ' : '') + (R.dropped.length ? '⚠️ 예산 기간 밖이라 뺀 수입: ' + R.dropped.map(iaEsc).join(', ') + '. ' : '') +
-    '수입 이름에 "(4월)"처럼 적으면 그 달에 넣어요. 월급 같은 나머지 수입은 매달 고르게 넣고, 연 단위 항목(의류·교육 등)은 12달에 고르게 나눠요. 달을 누르면 그 달 내용이 펼쳐져요.';
-  box.innerHTML = '<details class="mf-card" open><summary>📅 달별 현금흐름 <span style="font-weight:400;font-size:11px;color:var(--text2)">(연예산대로 쓰면 · 단위 만 원)</span></summary>' +
+  const note = (R.placed.length ? '이름에서 읽은 달: ' + R.placed.map(iaEsc).join(', ') + '. ' : '') + (R.dropped.length ? '⚠️ 예산 기간 밖이라 뺀 수입: ' + R.dropped.map(iaEsc).join(', ') + '. ' : '') +
+    '수입이나 연 단위 항목 이름에 "(4월)"·"(1월, 4월, 7월)"처럼 적으면 그 달에 넣어요. 달이 없는 월급 같은 수입과 연 단위 항목은 12달에 고르게 나눠요. 달을 누르면 그 달 내용이 펼쳐져요.';
+  const mfOpen = localStorage.getItem('my_mf_closed') ? '' : ' open';   // 접어 둔 상태는 이 기기에만 기억해요
+  box.innerHTML = '<details class="mf-card"' + mfOpen + ' ontoggle="try{ this.open ? localStorage.removeItem(\'my_mf_closed\') : localStorage.setItem(\'my_mf_closed\', \'1\'); }catch(e){}"><summary>📅 달별 현금흐름 <span style="font-weight:400;font-size:11px;color:var(--text2)">(연예산대로 쓰면 · 단위 만 원)</span></summary>' +
     '<div style="font-size:12px;line-height:1.7;margin-top:8px">' + sum + '</div>' +
     '<table class="mf-tbl"><thead><tr><th>달</th><th>수입</th><th>쓰는 돈</th><th>저축·상환</th><th>남는 돈</th><th>누적</th></tr></thead><tbody>' + body + '</tbody></table>' +
     '<div style="font-size:11px;color:var(--text2);margin-top:8px;line-height:1.6">' + note + '</div></details>';
