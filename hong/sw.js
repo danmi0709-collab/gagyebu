@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v133';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = "v133: 연예산 항목을 끌어서 순서를 바꿀 수 있어요 (왼쪽 ⠿ 잡고 끌기)";
+const CACHE_NAME = 'gagyebu-hong-v134';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = "v134: 연예산 항목을 다른 칸으로도 끌어 옮길 수 있어요 (예: 교육 → 변동)";
 
 // 설치
 self.addEventListener('install', (e) => {

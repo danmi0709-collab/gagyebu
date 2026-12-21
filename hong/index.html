@@ -2297,7 +2297,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v133'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v134'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -7150,6 +7150,8 @@ function toggleYrMonth(section, id, m) {
 
 // ── 연예산 항목 끌어서 순서 바꾸기 (같은 칸 안에서) ──
 let _yrDrag = null;
+const YR_LIST_SEC = { 'yr-income-list': 'income', 'yr-fixed-list': 'fixed', 'yr-variable-list': 'variable', 'yr-edu-list': 'edu', 'yr-special-list': 'special', 'yr-activity-list': 'activity', 'yr-saving-list': 'saving', 'yr-debtrepay-list': 'debtRepay' };
+const YR_SEC_NAME = { income: '수입', fixed: '고정지출', variable: '변동지출', edu: '교육', special: '특별지출', activity: '활동', saving: '저축', debtRepay: '부채상환' };
 function yrDragStart(e) {
   const h = e.target.closest && e.target.closest('.yr-drag');
   if (!h || (e.button != null && e.button > 0)) return;
@@ -7176,13 +7178,19 @@ function yrDragUpdate() {
   const d = _yrDrag; if (!d) return;
   d.ghost.style.left = (d.x - d.dx) + 'px';
   d.ghost.style.top = (d.y - d.dy) + 'px';
-  document.querySelectorAll('.yr-item-row.cf-drop-before,.yr-item-row.cf-drop-after').forEach(n => n.classList.remove('cf-drop-before', 'cf-drop-after'));
+  document.querySelectorAll('.yr-item-row.cf-drop-before,.yr-item-row.cf-drop-after,.yr-drop-list').forEach(n => n.classList.remove('cf-drop-before', 'cf-drop-after', 'cf-drop-into', 'yr-drop-list'));
   d.target = null;
   const under = document.elementFromPoint(d.x, d.y);
   const row = under && under.closest('.yr-item-row');
-  if (row && row !== d.el && row.dataset.sec === d.sec) {
+  if (row && row !== d.el && row.dataset.sec) {
     const r = row.getBoundingClientRect(), after = d.y > r.top + r.height / 2;
-    d.target = { el: row, after }; row.classList.add(after ? 'cf-drop-after' : 'cf-drop-before');
+    d.target = { el: row, sec: row.dataset.sec, after }; row.classList.add(after ? 'cf-drop-after' : 'cf-drop-before');
+  } else if (!row) {
+    // 칸의 빈 곳(또는 비어 있는 칸)에 놓으면 그 칸 맨 아래로
+    const card = under && under.closest('.card, .yr-card, [id^="yr-"][id$="-list"]');
+    const list = card && (card.matches('[id$="-list"]') ? card : card.querySelector('[id^="yr-"][id$="-list"]'));
+    const sec = list && YR_LIST_SEC[list.id];
+    if (sec) { d.target = { list, sec, end: true }; list.classList.add('cf-drop-into', 'yr-drop-list'); }
   }
 }
 function yrDragTick() {
@@ -7199,19 +7207,28 @@ function yrDragEnd(e, cancel) {
   _yrDrag = null;
   cancelAnimationFrame(d.raf);
   d.ghost.remove();
-  document.querySelectorAll('.yr-item-row.cf-drop-before,.yr-item-row.cf-drop-after,.yr-item-row.cf-dragging').forEach(n => n.classList.remove('cf-drop-before', 'cf-drop-after', 'cf-dragging'));
+  document.querySelectorAll('.yr-item-row.cf-drop-before,.yr-item-row.cf-drop-after,.yr-item-row.cf-dragging,.yr-drop-list').forEach(n => n.classList.remove('cf-drop-before', 'cf-drop-after', 'cf-dragging', 'cf-drop-into', 'yr-drop-list'));
   if (cancel || !d.target) return;
   const yd = getYearData();
-  const arr = yd[d.sec]; if (!arr) return;
-  const i = arr.findIndex(r => r.id === d.el.dataset.id);
+  const src = yd[d.sec]; if (!src) return;
+  const i = src.findIndex(r => r.id === d.el.dataset.id);
   if (i < 0) return;
-  const [it] = arr.splice(i, 1);
-  const j = arr.findIndex(r => r.id === d.target.el.dataset.id);
-  if (j < 0) { arr.splice(i, 0, it); return; }
-  arr.splice(d.target.after ? j + 1 : j, 0, it);
+  const to = d.target.sec;
+  if (!yd[to]) yd[to] = [];
+  const dst = yd[to];
+  const [it] = src.splice(i, 1);
+  if (to !== d.sec) {
+    // 칸마다 다른 설정은 새 칸에 맞게 정리 (이름·금액은 그대로)
+    if (to !== 'fixed') delete it.payDay;
+    if (to !== 'special') { delete it.months; delete it.month; } else if (!Array.isArray(it.months)) it.months = [];
+    if (['variable', 'edu', 'activity'].indexOf(to) < 0) { delete it.autoAdj; delete it.unit; }
+  }
+  let j = d.target.end ? -1 : dst.findIndex(r => r.id === d.target.el.dataset.id);
+  if (j < 0) dst.push(it); else dst.splice(d.target.after ? j + 1 : j, 0, it);
   setYearData(yd);
   invalidateGroupCache();
   renderTab4();
+  if (to !== d.sec) { try { showToast('➡️ ' + (it.name || '항목') + ' → ' + YR_SEC_NAME[to] + '(으)로 옮겼어요'); } catch (_) {} }
 }
 document.addEventListener('pointerdown', yrDragStart);
 document.addEventListener('pointermove', yrDragMove, { passive: false });
