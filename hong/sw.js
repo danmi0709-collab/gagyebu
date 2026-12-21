@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v123';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '연예산 수식에서 × 기호도 곱하기로 계산(예: 50만×12 = 600만원)';
+const CACHE_NAME = 'gagyebu-hong-v124';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '달별 성적 칸: 누른 달에 검은 테두리가 따라가고, 이번 달엔 "이번" 표시, 누르면 맨 위로 이동';
 
 // 설치
 self.addEventListener('install', (e) => {
