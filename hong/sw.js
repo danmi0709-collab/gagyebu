@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v128';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '달별 현금흐름표를 연예산 탭 맨 위로 이동, 분석 탭에 달별 예산 vs 실제 비교표 추가';
+const CACHE_NAME = 'gagyebu-hong-v129';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '월 결산 카드(매달 처음 열 때 지난달 결과·올해 속도), 내역 탭 정산 버튼 삭제';
 
 // 설치
 self.addEventListener('install', (e) => {

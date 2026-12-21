@@ -758,6 +758,10 @@
   .mf-tbl tr.mf-row { cursor: pointer; }
   .mf-tbl tr.mf-detail td { text-align: left; color: var(--text2); font-size: 11px; line-height: 1.6; background: var(--card2); }
   .mf-neg { color: #f85149; font-weight: 700; } .mf-pos { color: #3fb950; font-weight: 700; }
+  .mr-sec { border-top: 1px solid var(--border); padding: 10px 0; font-size: 13px; line-height: 1.7; }
+  .mr-sec:first-of-type { border-top: none; }
+  .mr-sub { font-size: 12px; color: var(--text2); }
+  .mr-open { margin-left: 6px; background: var(--card2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 11px; padding: 3px 8px; cursor: pointer; font-family: inherit; }
   .sc-mcell { position: relative; border-radius: 6px; padding: 5px 2px; text-align: center; font-size: 11px; cursor: pointer; display: flex; flex-direction: column; line-height: 1.3; }
   .sc-mcell.sel { outline: 2px solid var(--text); outline-offset: 1px; }   /* 지금 보고 있는 달 */
   .sc-mcell.cur::after { content: '이번'; position: absolute; top: 1px; right: 3px; font-size: 9px; opacity: .9; }   /* 오늘이 속한 달 */
@@ -2278,7 +2282,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v128'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v129'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2981,6 +2985,7 @@ function init() {
   setSyncBtnLabels();
   if (!localStorage.getItem('my_fb_optin')) runMonthlyAuto(true);   // 구독·고정지출 자동 등록 (폰·PC 연동 중이면 동기화가 끝난 뒤에 실행 → fbReconcile)
   setTimeout(checkSubRenewals, 900);   // 종료달이 된 구독은 재구독할지 물어봐요
+  setTimeout(() => { try { checkMonthlyReview(); } catch (e) { console.warn(e); } }, 1800);   // 매달 처음 열 때 지난달 결산을 한 번 보여 줘요
   renderAll();
 }
 
@@ -4214,14 +4219,13 @@ const _imOpen = new Set();
 let _imYear = 0;
 function imToggle(m) { if (_imOpen.has(m)) _imOpen.delete(m); else _imOpen.add(m); const b = document.getElementById('iaMonthTbl'); if (b) b.innerHTML = iaMonthTableInner(_imYear); }
 function iaMonthTableHtml(year) { _imYear = year; return '<div id="iaMonthTbl">' + iaMonthTableInner(year) + '</div>'; }
-function iaMonthTableInner(year) {
-  const d = loadAnnual()[year]; if (!d) return '';
+// 한 해의 달별 예산·실제 남는 돈과 누적 차이 (분석 탭 비교표와 월 결산 카드가 같이 써요)
+function iaYearCum(year) {
+  const d = loadAnnual()[year]; if (!d) return null;
   const start = d._start || 1, end = d._end || 12;
   const R = yrMonthFlow(d, start, end);
-  if (!R.rows.some(x => x.inc || x.out || x.sv)) return '';
-  const nowYM = toYM(new Date()), man = v => { const n = Math.round(v / 10000); return (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ko-KR'); };
-  const sg = v => (Math.round(v / 10000) > 0 ? '+' : '') + man(v);
-  const cl = v => Math.round(v / 10000) < 0 ? 'mf-neg' : Math.round(v / 10000) > 0 ? 'mf-pos' : '';
+  if (!R.rows.some(x => x.inc || x.out || x.sv)) return null;
+  const nowYM = toYM(new Date());
   let cumB = 0, cumA = 0, doneN = 0, lastDone = null;
   const rows = R.rows.map(x => {
     const ym = year + '-' + String(x.m).padStart(2, '0'), st = ym < nowYM ? 'past' : ym === nowYM ? 'now' : 'future';
@@ -4230,15 +4234,24 @@ function iaMonthTableInner(year) {
     if (st === 'past') { cumB += x.bal; cumA += aBal; doneN++; lastDone = { cumB: cumB, cumA: cumA }; }
     return { x: x, ym: ym, st: st, a: a, aBal: aBal, diff: aBal === null ? null : aBal - x.bal, cdiff: st === 'past' ? cumA - cumB : null };
   });
+  const cd = lastDone ? lastDone.cumA - lastDone.cumB : 0;
+  return { R: R, rows: rows, doneN: doneN, lastDone: lastDone, cd: cd, proj: R.total + cd, total: R.total };
+}
+function iaMonthTableInner(year) {
+  const C = iaYearCum(year); if (!C) return '';
+  const R = C.R, rows = C.rows, doneN = C.doneN, lastDone = C.lastDone;
+  const man = v => { const n = Math.round(v / 10000); return (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ko-KR'); };
+  const sg = v => (Math.round(v / 10000) > 0 ? '+' : '') + man(v);
+  const cl = v => Math.round(v / 10000) < 0 ? 'mf-neg' : Math.round(v / 10000) > 0 ? 'mf-pos' : '';
   if (!doneN && !rows.some(r => r.st === 'now' && r.a && (r.a.income || r.a.expense))) return '';
   let sum = '';
   if (lastDone) {
-    const cd = lastDone.cumA - lastDone.cumB, proj = R.total + cd;
+    const cd = C.cd, proj = C.proj;
     sum = '지난 ' + doneN + '달: 예산대로면 <b>' + sg(lastDone.cumB) + '만</b>, 실제는 <b>' + sg(lastDone.cumA) + '만</b> → 실제가 예산보다 <b class="' + cl(cd) + '">' + (cd >= 0 ? man(cd) + '만 원 더 남았어요' : man(-cd) + '만 원 덜 남았어요') + '</b><br>' +
       '이 차이가 계속되면 연말 누적은 약 <b class="' + cl(proj) + '">' + sg(proj) + '만 원</b> (연예산 기준 ' + sg(R.total) + '만 원)';
   } else sum = '아직 끝난 달이 없어요. 이번 달이 지나면 예산과 비교해 드려요.';
   const body = rows.map(r => {
-    const x = r.x, open = _imOpen.has(x.m), cell = v => v === null ? '-' : man(v);
+    const x = r.x, open = _imOpen.has(x.m);
     let h = '<tr class="mf-row' + (r.st === 'now' ? ' mf-now' : '') + '" onclick="imToggle(' + x.m + ')"><td>' + x.m + '월' + (r.st === 'now' ? '<small style="color:var(--text2)"> 진행중</small>' : '') + (open ? ' ▾' : '') + '</td>' +
       '<td>' + sg(x.bal) + '</td><td class="' + (r.aBal === null ? '' : cl(r.aBal)) + '">' + (r.aBal === null ? '-' : sg(r.aBal)) + '</td>' +
       '<td class="' + (r.diff === null || r.st === 'now' ? '' : cl(r.diff)) + '">' + (r.diff === null ? '-' : sg(r.diff)) + '</td>' +
@@ -4246,7 +4259,7 @@ function iaMonthTableInner(year) {
     if (open) h += '<tr class="mf-detail"><td colspan="5">' + (r.a ? '수입 예산 ' + man(x.inc) + ' / 실제 ' + man(r.a.income) + '<br>쓰는 돈 예산 ' + man(x.out) + ' / 실제 ' + man(r.a.expense) + '<br>저축·상환 예산 ' + man(x.sv) + ' / 실제 ' + man(r.a.saving) + (r.st === 'now' ? '<br>※ 이번 달은 아직 진행 중이라 누적 차이에 넣지 않았어요' : '') : '예산 — 수입 ' + man(x.inc) + ' · 쓰는 돈 ' + man(x.out) + ' · 저축·상환 ' + man(x.sv) + ' (아직 오지 않은 달)') + '</td></tr>';
     return h;
   }).join('');
-  return '<div class="analysis-card"><div class="analysis-card-title">📅 ' + year + '년 달별 예산·실제 비교 <span style="font-weight:400;font-size:11px;color:var(--text2)">(남는 돈, 단위 만 원)</span></div>' +
+  return '<div class="analysis-card"><div class="analysis-card-title">📅 ' + year + '년 달별 예산·실제 비교 <span style="font-weight:400;font-size:11px;color:var(--text2)">(남는 돈, 단위 만 원)</span> <button class="mr-open" onclick="mrOpen()">📊 지난달 결산 보기</button></div>' +
     '<div style="font-size:12px;line-height:1.7">' + sum + '</div>' +
     '<table class="mf-tbl"><thead><tr><th>달</th><th>예산</th><th>실제</th><th>차이</th><th>누적 차이</th></tr></thead><tbody>' + body + '</tbody></table>' +
     '<div style="font-size:11px;color:var(--text2);margin-top:8px;line-height:1.6">남는 돈 = 수입 − 쓰는 돈 − 저축·상환. 예산은 연예산 탭 맨 위의 달별 현금흐름표와 같은 값이에요. 차이가 +면 예산보다 더 남은 거예요. 달을 누르면 수입·지출·저축별 비교가 펼쳐져요.</div></div>';
@@ -9396,6 +9409,74 @@ function rcApplySettle() {
   showToast('📋 ' + n + '개 항목을 ' + parseInt(nxt.slice(5)) + '월로 넘겼어요', '#4285f4');
   renderAll(); renderRemainCard();
 }
+
+// ============================================================
+// 📊 월 결산: 매달 처음 앱을 열 때 한 번 — 지난달 예산 대비 결과 + 올해가 어떻게 가는지 + 이번 달 바뀐 한도
+//  1월에는 지난해 최종 결산을 보여 줘요. 분석 탭의 "지난달 결산 보기"로 언제든 다시 볼 수 있어요.
+// ============================================================
+const MR_SEEN_KEY = 'my_mr_seen';   // 마지막으로 결산 창을 띄운 달 (이 기기에만 기억)
+const mrMan = v => { const n = Math.round(v / 10000); return (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ko-KR') + '만 원'; };
+const mrSg = v => (Math.round(v / 10000) > 0 ? '+' : '') + mrMan(v);
+const mrCl = v => Math.round(v / 10000) < 0 ? '#f85149' : Math.round(v / 10000) > 0 ? '#3fb950' : 'var(--text)';
+function mrBuild() {
+  const now = new Date(), curYM = toYM(now), prevYM = iaShift(curYM, -1);
+  const py = parseInt(prevYM.slice(0, 4)), pm = parseInt(prevYM.slice(5)), cy = now.getFullYear();
+  const parts = [];
+  // 1) 지난달 결산
+  const C = iaYearCum(py), row = C && C.rows.find(r => r.ym === prevYM);
+  const a = calcSummary(getMonthTx(prevYM)), mm = iaYearReport(py).months.find(x => x.ym === prevYM);
+  let h = '<div class="mr-sec"><b>📅 ' + pm + '월 한 달</b>';
+  if (row && row.a) {
+    h += '<div>남는 돈: 예산 <b>' + mrSg(row.x.bal) + '</b> → 실제 <b style="color:' + mrCl(row.aBal) + '">' + mrSg(row.aBal) + '</b> (' + (row.diff >= 0 ? '예산보다 ' + mrMan(row.diff) + ' 더 남음' : '예산보다 ' + mrMan(-row.diff) + ' 덜 남음') + ')</div>' +
+      '<div class="mr-sub">수입 ' + mrMan(a.income) + ' (예산 ' + mrMan(row.x.inc) + ') · 쓴 돈 ' + mrMan(a.expense) + ' (예산 ' + mrMan(row.x.out) + ') · 저축·상환 ' + mrMan(a.saving) + ' (예산 ' + mrMan(row.x.sv) + ')</div>';
+  } else h += '<div>수입 ' + mrMan(a.income) + ' · 쓴 돈 ' + mrMan(a.expense) + ' · 저축 ' + mrMan(a.saving) + '</div>';
+  if (mm && mm.bud > 0) h += '<div class="mr-sub">항목별 월 한도 합 ' + mrMan(mm.bud) + ' 중 ' + mrMan(mm.spd) + ' 사용 (' + mm.pct + '%) → ' + (mm.over ? '<b style="color:#f85149">한도를 넘었어요</b>' : '<b style="color:#3fb950">한도 안에서 썼어요</b>') + '</div>';
+  parts.push(h + '</div>');
+  // 2) 올해가 어떻게 가는지 (1월이면 지난해 최종 결산)
+  if (py < cy) {
+    const R = iaYearReport(py), ok = R.items.filter(r => !r.over).length, over = R.items.filter(r => r.over).sort((x, y) => (y.spent - y.annual) - (x.spent - x.annual));
+    let h2 = '<div class="mr-sec"><b>🏁 ' + py + '년 최종 결산</b>' +
+      '<div>항목별 연예산 합 ' + mrMan(R.sumAnnual) + ' 중 <b>' + mrMan(R.sumSpent) + '</b> 사용 (' + Math.round(R.sumSpent / R.sumAnnual * 100) + '%) · 맞춘 항목 <b>' + ok + '/' + R.items.length + '</b></div>';
+    if (C && C.doneN) h2 += '<div>1년 남는 돈: 예산대로면 ' + mrSg(C.lastDone.cumB) + ' → 실제 <b style="color:' + mrCl(C.lastDone.cumA) + '">' + mrSg(C.lastDone.cumA) + '</b></div>';
+    if (over.length) h2 += '<div class="mr-sub">넘은 항목: ' + over.slice(0, 5).map(r => iaEsc(r.name) + ' +' + iaMan(r.spent - r.annual)).join(', ') + (over.length > 5 ? ' 외 ' + (over.length - 5) + '개' : '') + '</div>';
+    parts.push(h2 + '<div class="mr-sub">🆕 ' + cy + '년은 새로 시작해요. 2026에서 넘어오는 돈은 없어요.</div></div>');
+  } else {
+    const R = iaYearReport(cy), pct = R.sumAnnual > 0 ? Math.round(R.sumSpent / R.sumAnnual * 100) : 0, el = Math.round(R.elapsed * 100);
+    const over = R.items.filter(r => r.over), risk = R.items.filter(r => r.risk);
+    let h2 = '<div class="mr-sec"><b>🎯 올해(' + cy + ') 지금까지</b><div>연예산 사용 <b>' + pct + '%</b> · 1년 중 지난 비율 ' + el + '% → ' + (pct > el + 5 ? '<b style="color:#f85149">조금 빨라요</b>' : pct < el - 5 ? '<b style="color:#3fb950">여유 있어요</b>' : '<b>속도가 맞아요</b>') + '</div>';
+    if (C && C.doneN) h2 += '<div>누적 남는 돈: 예산대로면 ' + mrSg(C.lastDone.cumB) + ' → 실제 <b style="color:' + mrCl(C.lastDone.cumA) + '">' + mrSg(C.lastDone.cumA) + '</b><br>이 차이가 계속되면 연말 누적 약 <b style="color:' + mrCl(C.proj) + '">' + mrSg(C.proj) + '</b></div>';
+    if (over.length) h2 += '<div class="mr-sub">🔴 이미 넘은 항목: ' + over.slice(0, 5).map(r => iaEsc(r.name)).join(', ') + '</div>';
+    if (risk.length) h2 += '<div class="mr-sub">🟡 이 속도면 넘을 위험: ' + risk.slice(0, 5).map(r => iaEsc(r.name)).join(', ') + '</div>';
+    if (!over.length && !risk.length) h2 += '<div class="mr-sub">🟢 넘었거나 위험한 항목이 없어요</div>';
+    parts.push(h2 + '</div>');
+  }
+  // 3) 이번 달 자동 조정으로 바뀐 한도
+  const an = autoAdjNotes(curYM);
+  if (an.length) parts.push('<div class="mr-sec"><b>🔄 ' + parseInt(curYM.slice(5)) + '월 자동 조정 한도</b>' + an.map(x => '<div class="mr-sub">' + iaEsc(x.n) + ' <b>' + iaMan(x.lim) + '</b> (원래 ' + iaMan(x.base) + ')</div>').join('') + '</div>');
+  return { prevYM: prevYM, html: parts.join('') };
+}
+function mrOpen() {
+  mrClose();
+  let B; try { B = mrBuild(); } catch (e) { console.warn(e); showToast('결산을 만들 수 없어요'); return; }
+  const bg = document.createElement('div'); bg.className = 'ia-modal-bg'; bg.id = 'mrModal';
+  bg.onclick = e => { if (e.target === bg) mrClose(); };
+  bg.innerHTML = '<div class="ia-modal"><div class="ia-h">📊 ' + parseInt(B.prevYM.slice(5)) + '월 결산</div>' + B.html +
+    '<div class="ia-pf-foot"><button class="ia-pf-cancel" onclick="mrGoAnalysis(\'' + B.prevYM + '\')">분석 탭에서 자세히</button><button class="ia-pf-cancel" onclick="mrClose()">닫기</button></div></div>';
+  document.body.appendChild(bg);
+}
+function mrClose() { const m = document.getElementById('mrModal'); if (m) m.remove(); }
+function mrGoAnalysis(ym) { mrClose(); analysisMonth = ym; switchTab(2); }
+function checkMonthlyReview(tries) {
+  tries = tries || 0;
+  const ym = toYM(new Date());
+  if (localStorage.getItem(MR_SEEN_KEY) === ym) return;
+  if (document.getElementById('subRenewModal') || document.getElementById('stlModal')) { if (tries < 5) setTimeout(() => checkMonthlyReview(tries + 1), 4000); return; }
+  const prev = iaShift(ym, -1);
+  const hasData = (loadData().transactions || []).some(t => (t.date || '').slice(0, 7) === prev);
+  localStorage.setItem(MR_SEEN_KEY, ym);
+  if (hasData) mrOpen();
+}
+
 // ── 자동 조정 알림: 한도가 바뀌면 알려 줌 ──
 function autoAdjNotes(ym) {
   const y = parseInt(ym.slice(0, 4)), bi = iaBudgetItems(y), out = [];
@@ -9436,7 +9517,6 @@ function autoFillPayDays() {
     const fx = fixedStatus(ym);
     if (fx.missing.length && ym <= toYM(new Date()))
       h += '<div class="fx-line" onclick="switchTab(3)">🔴 결제일이 지난 고정비 <b>' + fx.missing.length + '개</b> 체크 안 했어요: ' + fx.missing.slice(0, 4).map(fxLabel).join(', ') + (fx.missing.length > 4 ? ' 외 ' + (fx.missing.length - 4) + '개' : '') + ' <small style="color:var(--text2)">(눌러서 확인)</small></div>';
-    if (can && box.innerHTML) box.innerHTML = box.innerHTML.replace(/<\/div>$/, '<button class="rc-more" style="margin-top:8px" onclick="rcOpenSettle()">📋 ' + parseInt(ym.slice(5)) + '월 정산 · 남은 돈 다음 달로 넘기기</button></div>');
     box.innerHTML = h + box.innerHTML;
   };
   try { autoFillPayDays(); } catch (e) {}
