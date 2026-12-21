@@ -610,6 +610,10 @@
     gap: 6px; align-items: center; margin-bottom: 7px;
   }
   .yr-item-row.special { grid-template-columns: 1fr 1fr auto auto; }
+  .yr-item-row { position: relative; padding-left: 16px; }
+  .yr-col-head { padding-left: 18px !important; }
+  .yr-drag { position:absolute; left:0; top:50%; transform:translateY(-50%); width:16px; text-align:center; cursor:grab; color:var(--text3); font-size:15px; line-height:1; user-select:none; -webkit-user-select:none; touch-action:none; padding:8px 0; }
+  .yr-drag:hover { color:#e2b96b; }
   .yr-mo-toggle { background: var(--card2, transparent); border: 1px solid var(--border); color: var(--text2); border-radius: 6px; padding: 5px 7px; font-size: 12px; cursor: pointer; white-space: nowrap; }
   .yr-mo-toggle.set { color: #d2a8ff; border-color: #d2a8ff; }
   .yr-months-picker { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; grid-column: 1 / -1; }
@@ -2293,7 +2297,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v132'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v133'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -7144,6 +7148,77 @@ function toggleYrMonth(section, id, m) {
   renderTab4();
 }
 
+// ── 연예산 항목 끌어서 순서 바꾸기 (같은 칸 안에서) ──
+let _yrDrag = null;
+function yrDragStart(e) {
+  const h = e.target.closest && e.target.closest('.yr-drag');
+  if (!h || (e.button != null && e.button > 0)) return;
+  const el = h.closest('.yr-item-row');
+  if (!el || !el.dataset.sec) return;
+  e.preventDefault();
+  const r = el.getBoundingClientRect();
+  const ghost = el.cloneNode(true);
+  ghost.classList.add('cf-drag-ghost');
+  ghost.style.width = r.width + 'px'; ghost.style.left = r.left + 'px'; ghost.style.top = r.top + 'px'; ghost.style.margin = '0';
+  document.body.appendChild(ghost);
+  el.classList.add('cf-dragging');
+  _yrDrag = { el, sec: el.dataset.sec, ghost, dy: e.clientY - r.top, dx: e.clientX - r.left, x: e.clientX, y: e.clientY, target: null, pid: e.pointerId, raf: 0 };
+  try { h.setPointerCapture(e.pointerId); } catch (_) {}
+  yrDragTick();
+}
+function yrDragMove(e) {
+  if (!_yrDrag || e.pointerId !== _yrDrag.pid) return;
+  e.preventDefault();
+  _yrDrag.x = e.clientX; _yrDrag.y = e.clientY;
+  yrDragUpdate();
+}
+function yrDragUpdate() {
+  const d = _yrDrag; if (!d) return;
+  d.ghost.style.left = (d.x - d.dx) + 'px';
+  d.ghost.style.top = (d.y - d.dy) + 'px';
+  document.querySelectorAll('.yr-item-row.cf-drop-before,.yr-item-row.cf-drop-after').forEach(n => n.classList.remove('cf-drop-before', 'cf-drop-after'));
+  d.target = null;
+  const under = document.elementFromPoint(d.x, d.y);
+  const row = under && under.closest('.yr-item-row');
+  if (row && row !== d.el && row.dataset.sec === d.sec) {
+    const r = row.getBoundingClientRect(), after = d.y > r.top + r.height / 2;
+    d.target = { el: row, after }; row.classList.add(after ? 'cf-drop-after' : 'cf-drop-before');
+  }
+}
+function yrDragTick() {
+  const d = _yrDrag; if (!d) return;
+  const edge = 70, vh = window.innerHeight;
+  let sp = 0;
+  if (d.y < edge) sp = -Math.ceil((edge - d.y) / 6);
+  else if (d.y > vh - edge) sp = Math.ceil((d.y - (vh - edge)) / 6);
+  if (sp) { window.scrollBy(0, sp); yrDragUpdate(); }
+  d.raf = requestAnimationFrame(yrDragTick);
+}
+function yrDragEnd(e, cancel) {
+  const d = _yrDrag; if (!d || (e && e.pointerId !== d.pid)) return;
+  _yrDrag = null;
+  cancelAnimationFrame(d.raf);
+  d.ghost.remove();
+  document.querySelectorAll('.yr-item-row.cf-drop-before,.yr-item-row.cf-drop-after,.yr-item-row.cf-dragging').forEach(n => n.classList.remove('cf-drop-before', 'cf-drop-after', 'cf-dragging'));
+  if (cancel || !d.target) return;
+  const yd = getYearData();
+  const arr = yd[d.sec]; if (!arr) return;
+  const i = arr.findIndex(r => r.id === d.el.dataset.id);
+  if (i < 0) return;
+  const [it] = arr.splice(i, 1);
+  const j = arr.findIndex(r => r.id === d.target.el.dataset.id);
+  if (j < 0) { arr.splice(i, 0, it); return; }
+  arr.splice(d.target.after ? j + 1 : j, 0, it);
+  setYearData(yd);
+  invalidateGroupCache();
+  renderTab4();
+}
+document.addEventListener('pointerdown', yrDragStart);
+document.addEventListener('pointermove', yrDragMove, { passive: false });
+document.addEventListener('pointerup', e => yrDragEnd(e, false));
+document.addEventListener('pointercancel', e => yrDragEnd(e, true));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && _yrDrag) yrDragEnd({ pointerId: _yrDrag.pid }, true); });
+
 function delYrRow(section, id) {
   const d = getYearData();
   d[section] = d[section].filter(r => r.id !== id);
@@ -7306,7 +7381,8 @@ function renderYrRows(rows, section) {
     // 저장된 값이 순수 숫자면 콤마 포함 표시
     const displayFormula = /^[\d,]+$/.test(row.formula) ? fmtN(parseInt(row.formula.replace(/,/g,''))) : row.formula;
     return `
-    <div class="yr-item-row${isSpecial ? ' special' : ''}${['variable','edu','activity'].indexOf(section) >= 0 ? ' has-auto' : ''}${section === 'fixed' ? ' has-pay' : ''}">
+    <div class="yr-item-row${isSpecial ? ' special' : ''}${['variable','edu','activity'].indexOf(section) >= 0 ? ' has-auto' : ''}${section === 'fixed' ? ' has-pay' : ''}" data-sec="${section}" data-id="${row.id}">
+      <span class="yr-drag" title="끌어서 순서 바꾸기">⠿</span>
       ${section === 'fixed' ? `<select id="yr-pd-${row.id}" class="yr-month-select yr-pd-sel" title="결제일" onchange="saveYrRow('${section}','${row.id}')"><option value="">-</option>${[...Array(31)].map((_,i)=>`<option value="${i+1}" ${row.payDay==i+1?'selected':''}>${i+1}일</option>`).join('')}</select>` : ''}
       ${['variable','edu','activity'].indexOf(section) >= 0 ? `<input type="checkbox" class="yr-au-chk" id="yr-au-${row.id}" title="🔄 자동 조정" ${row.autoAdj ? 'checked' : ''} ${row.unit === 'year' ? 'disabled' : ''} onchange="saveYrRow('${section}','${row.id}')">` : ''}
       <input class="yr-name-input" id="yr-n-${row.id}" value="${row.name}"
@@ -7729,7 +7805,8 @@ function renderDebtRepayYrRows(rows) {
     const afterRepay = balance !== null ? balance - amt : null;
     const displayFormula = /^[\d,]+$/.test(row.formula) ? fmtN(parseInt(row.formula.replace(/,/g,''))) : row.formula;
     return `
-    <div class="yr-item-row">
+    <div class="yr-item-row" data-sec="debtRepay" data-id="${row.id}">
+      <span class="yr-drag" title="끌어서 순서 바꾸기">⠿</span>
       <input class="yr-name-input" id="yr-n-${row.id}" value="${row.name}"
         placeholder="부채명 (자산탭과 동일)" onchange="saveYrRow('debtRepay','${row.id}')">
       <input class="yr-formula-input" id="yr-f-${row.id}" value="${displayFormula}"
@@ -8023,7 +8100,8 @@ function renderTab4() {
     const sorted = months.slice().sort((a,b)=>a-b);
     const shortLabel = !sorted.length ? '월 선택' : (sorted.length <= 2 ? sorted.join('·')+'월' : sorted.length+'개월');
     return `
-    <div class="yr-item-row special">
+    <div class="yr-item-row special" data-sec="special" data-id="${row.id}">
+      <span class="yr-drag" title="끌어서 순서 바꾸기">⠿</span>
       <input class="yr-name-input" id="yr-n-${row.id}" value="${row.name}"
         placeholder="항목명" onchange="saveYrRow('special','${row.id}')">
       <input class="yr-formula-input" id="yr-f-${row.id}" value="${row.formula}"
