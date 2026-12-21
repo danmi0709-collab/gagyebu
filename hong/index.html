@@ -749,6 +749,15 @@
   .sc-item { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; border-top: 1px solid var(--card2); cursor: default; }
   .analysis-card .sc-item[onclick] { cursor: pointer; }
   .sc-months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .mf-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+  .mf-card summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  .mf-tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  .mf-tbl th { color: var(--text2); font-weight: 500; text-align: right; padding: 4px 4px; border-bottom: 1px solid var(--border); }
+  .mf-tbl th:first-child, .mf-tbl td:first-child { text-align: left; }
+  .mf-tbl td { text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  .mf-tbl tr.mf-row { cursor: pointer; }
+  .mf-tbl tr.mf-detail td { text-align: left; color: var(--text2); font-size: 11px; line-height: 1.6; background: var(--card2); }
+  .mf-neg { color: #f85149; font-weight: 700; } .mf-pos { color: #3fb950; font-weight: 700; }
   .sc-mcell { position: relative; border-radius: 6px; padding: 5px 2px; text-align: center; font-size: 11px; cursor: pointer; display: flex; flex-direction: column; line-height: 1.3; }
   .sc-mcell.sel { outline: 2px solid var(--text); outline-offset: 1px; }   /* 지금 보고 있는 달 */
   .sc-mcell.cur::after { content: '이번'; position: absolute; top: 1px; right: 3px; font-size: 9px; opacity: .9; }   /* 오늘이 속한 달 */
@@ -1305,6 +1314,7 @@
     #tab4 > #yr-summary { grid-column: 1; grid-row: 6 / span 9; position: sticky; top: 12px; }
     #tab4 > .yr-section { margin-bottom: 0; }
     #tab4 > #yr-progress, #tab4 > #yr-copy-btn-wrap { grid-column: 2 / -1; }
+    #tab4 > #yr-monthflow { grid-column: 2 / -1; }   /* 왼쪽 요약 카드와 겹치지 않게 오른쪽 칸 */
 
     /* 자금흐름: 위 요약은 가로 전체, 카드는 2열 */
     #tab7.tab-content.active {
@@ -2174,6 +2184,9 @@
     <button onclick="document.getElementById('importAnnualFile').click()" style="flex:1;padding:9px;background:rgba(192,122,58,0.1);color:#c07a3a;border:1px solid #c07a3a;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">📤 연예산 복원</button>
     <input type="file" id="importAnnualFile" accept=".json" style="display:none" onchange="importAnnualJSON(event)">
   </div>
+
+  <!-- 달별 현금흐름 (연예산대로 쓰면 달마다 얼마 남나) -->
+  <div id="yr-monthflow"></div>
 </div>
 
 <!-- 탭5: 자산 -->
@@ -2262,7 +2275,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v126'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v127'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -7658,8 +7671,75 @@ function renderDebtRepayYrRows(rows) {
   }).join('');
 }
 
+
+// ============================================================
+// 📅 달별 현금흐름: 연예산대로 쓰면 달마다 얼마 남고, 돈이 모자라는 달은 언제인가
+//  - 수입: 이름에 달이 있으면(예: 성과금(4월), 1월보너스) 그 달에, 설→2월·추석→9월, 나머지는 기간 전체에 고르게
+//  - 고정·변동·교육·저축·상환: 연 금액 ÷ 기간 달수, 연 단위 항목은 언제 쓸지 몰라 고르게 나눔
+//  - 비정기: 정한 달에만(여러 달이면 나눠서), 달을 안 정했으면 고르게
+// ============================================================
+function yrIncomeMonth(r) {
+  const n = String((r && r.name) || ''), m = n.match(/(\d{1,2})\s*월/);
+  if (m && +m[1] >= 1 && +m[1] <= 12) return +m[1];
+  if (/설/.test(n)) return 2;
+  if (/추석/.test(n)) return 9;
+  return 0;
+}
+function yrMonthFlow(d, start, end) {
+  const eff = end - start + 1, rows = [], at = {};
+  for (let m = start; m <= end; m++) { const x = { m: m, inc: 0, fixed: 0, vm: 0, yr: 0, sp: 0, sv: 0, spNames: [], incNames: [] }; rows.push(x); at[m] = x; }
+  const ev = r => evalFormula(r.formula), placed = [], dropped = [];
+  (d.income || []).forEach(r => {
+    const v = ev(r); if (!(v > 0)) return;
+    const pm = yrIncomeMonth(r);
+    if (pm && at[pm]) { at[pm].inc += v; at[pm].incNames.push(r.name); placed.push(r.name + ' → ' + pm + '월'); }
+    else if (pm) dropped.push(r.name);
+    else rows.forEach(x => { x.inc += v / eff; });
+  });
+  (d.fixed || []).forEach(r => { const v = ev(r); rows.forEach(x => { x.fixed += v / eff; }); });
+  ['variable', 'edu', 'activity'].forEach(sec => (d[sec] || []).forEach(r => {
+    const v = ev(r); rows.forEach(x => { if (r.unit === 'year') x.yr += v / eff; else x.vm += v / eff; });
+  }));
+  (d.special || []).forEach(r => {
+    const v = ev(r); if (!(v > 0)) return;
+    const ms = Array.isArray(r.months) ? r.months : (r.month ? [parseInt(r.month)] : []);
+    if (ms.length) ms.forEach(m => { if (at[m]) { at[m].sp += v / ms.length; at[m].spNames.push(r.name); } });
+    else rows.forEach(x => { x.sp += v / eff; });
+  });
+  ['saving', 'debtRepay'].forEach(sec => (d[sec] || []).forEach(r => { const v = ev(r); rows.forEach(x => { x.sv += v / eff; }); }));
+  let cum = 0;
+  rows.forEach(x => { x.out = x.fixed + x.vm + x.yr + x.sp; x.bal = x.inc - x.out - x.sv; cum += x.bal; x.cum = cum; });
+  return { rows: rows, total: cum, placed: placed, dropped: dropped };
+}
+const _mfOpen = new Set();
+function toggleMfRow(m) { if (_mfOpen.has(m)) _mfOpen.delete(m); else _mfOpen.add(m); renderYrMonthFlow(); }
+function renderYrMonthFlow() {
+  const box = document.getElementById('yr-monthflow'); if (!box) return;
+  const d = getYearData(), pr = getYearPeriod();
+  const R = yrMonthFlow(d, pr.start, pr.end);
+  if (!R.rows.some(x => x.inc || x.out || x.sv)) { box.innerHTML = ''; return; }
+  const man = v => { const n = Math.round(v / 10000); return (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ko-KR'); };
+  const cls = v => Math.round(v / 10000) < 0 ? 'mf-neg' : 'mf-pos';
+  const firstNeg = R.rows.find(x => x.cum < -5000), worst = R.rows.slice().sort((a, b) => a.bal - b.bal)[0];
+  const sum = (R.total < 0 ? '🔴 보너스까지 넣어도 1년에 <b class="mf-neg">' + man(-R.total) + '만 원</b> 모자라요' : '🟢 1년에 <b class="mf-pos">' + man(R.total) + '만 원</b> 남아요')
+    + (firstNeg ? '<br>📉 누적이 처음 마이너스가 되는 달: <b>' + firstNeg.m + '월</b>' : '')
+    + (worst && worst.bal < 0 ? '<br>⚠️ 가장 모자란 달: <b>' + worst.m + '월</b> (' + man(worst.bal) + '만)' : '');
+  const body = R.rows.map(x => {
+    let r = '<tr class="mf-row" onclick="toggleMfRow(' + x.m + ')"><td>' + x.m + '월' + (_mfOpen.has(x.m) ? ' ▾' : '') + '</td><td>' + man(x.inc) + '</td><td>' + man(x.out) + '</td><td>' + man(x.sv) + '</td><td class="' + cls(x.bal) + '">' + man(x.bal) + '</td><td class="' + cls(x.cum) + '">' + man(x.cum) + '</td></tr>';
+    if (_mfOpen.has(x.m)) r += '<tr class="mf-detail"><td colspan="6">수입 ' + man(x.inc) + (x.incNames.length ? ' (' + x.incNames.map(iaEsc).join(', ') + ' 포함)' : '') + '<br>고정 ' + man(x.fixed) + ' · 변동·교육 ' + man(x.vm) + ' · 연 단위 항목(고르게) ' + man(x.yr) + ' · 비정기 ' + man(x.sp) + (x.spNames.length ? ' (' + x.spNames.map(iaEsc).join(', ') + ')' : '') + ' · 저축·상환 ' + man(x.sv) + '</td></tr>';
+    return r;
+  }).join('');
+  const note = (R.placed.length ? '달이 정해진 수입: ' + R.placed.map(iaEsc).join(', ') + '. ' : '') + (R.dropped.length ? '⚠️ 예산 기간 밖이라 뺀 수입: ' + R.dropped.map(iaEsc).join(', ') + '. ' : '') +
+    '수입 이름에 "(4월)"처럼 적으면 그 달에 넣어요. 월급 같은 나머지 수입은 매달 고르게 넣고, 연 단위 항목(의류·교육 등)은 12달에 고르게 나눠요. 달을 누르면 그 달 내용이 펼쳐져요.';
+  box.innerHTML = '<details class="mf-card" open><summary>📅 달별 현금흐름 <span style="font-weight:400;font-size:11px;color:var(--text2)">(연예산대로 쓰면 · 단위 만 원)</span></summary>' +
+    '<div style="font-size:12px;line-height:1.7;margin-top:8px">' + sum + '</div>' +
+    '<table class="mf-tbl"><thead><tr><th>달</th><th>수입</th><th>쓰는 돈</th><th>저축·상환</th><th>남는 돈</th><th>누적</th></tr></thead><tbody>' + body + '</tbody></table>' +
+    '<div style="font-size:11px;color:var(--text2);margin-top:8px;line-height:1.6">' + note + '</div></details>';
+}
+
 function renderTab4() {
   document.getElementById('yearLabel').textContent = currentYear + '년';
+  try { renderYrMonthFlow(); } catch (e) { console.warn(e); }
 
   // 예산 기간 피커 렌더
   const { start: pS, end: pE } = getYearPeriod();

@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v126';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '설정에 동기화 점검 버튼, 동기화 실패 때 이유를 화면에 쉬운 말로 표시하고 15초 뒤 자동 재시도';
+const CACHE_NAME = 'gagyebu-hong-v127';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '연예산 탭 맨 아래에 달별 현금흐름표(달마다 남는 돈·누적) 추가, 수입 이름의 달(성과금(4월))을 읽어서 반영';
 
 // 설치
 self.addEventListener('install', (e) => {
