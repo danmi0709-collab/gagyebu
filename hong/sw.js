@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v124';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '달별 성적 칸: 누른 달에 검은 테두리가 따라가고, 이번 달엔 "이번" 표시, 누르면 맨 위로 이동';
+const CACHE_NAME = 'gagyebu-hong-v125';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '동기화 글자를 누르면 클라우드·이 기기 내역 수와 마지막 저장 기기를 보여 주는 점검 창 추가';
 
 // 설치
 self.addEventListener('install', (e) => {

@@ -2254,7 +2254,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v124'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v125'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -8883,6 +8883,7 @@ function fbReconcile(manual) {
   fbSetStatus('syncing');
   return fbRef.once('value').then(snap => {
     const remote = snap.val() || {};
+    const dgLocal = manual ? fbTxCount(localStorage.getItem('my_budget_data')) : 0;   // 점검용: 맞추기 전 이 기기의 내역 수
     const meta = fbMeta();
     let down = 0, backedUp = 0;
     FB_SYNC_KEYS.forEach(k => {
@@ -8912,10 +8913,26 @@ function fbReconcile(manual) {
     runMonthlyAuto();   // 최신 데이터를 받은 다음에 넣어야 덮어쓰이지 않아요
     if (backedUp) showToast('☁️ 연동 완료! 이 기기에 있던 예전 데이터 ' + backedUp + '건은 따로 보관해 뒀어요', '#4285f4');
     else if (manual) showToast('☁️ 동기화 완료 · 받음 ' + down + '건 · 올림 ' + up + '건' + fbAccountLabel(), '#4285f4');
+    if (manual) setTimeout(() => { try { alert(fbDiagText(remote, dgLocal, down, up)); } catch (e) {} }, 600);
   }).catch(e => {
     console.warn('연동 실패:', e); fbSetStatus('offline');
     if (manual) showToast('동기화 실패: ' + ((e && e.code) || (e && e.message) || '').toString().substring(0, 60));
   });
+}
+// 🔎 동기화 점검 글 (글자를 눌렀을 때만 보여요 · 보기만 하고 데이터는 안 건드려요)
+function fbTxCount(v) { try { const o = JSON.parse(v || '{}'); return (o.transactions || []).length; } catch (e) { return -1; } }
+function fbDiagText(remote, dgLocal, down, up) {
+  const f = k => remote[k] && typeof remote[k].v === 'string' ? remote[k] : null;
+  const when = t => { if (!t) return '?'; const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const who = o => o ? (o.src === FB_DEVICE_ID ? '이 기기' : '다른 기기') : '-';
+  const bd = f('my_budget_data'), an = f('my_annual_budget');
+  return '🔎 동기화 점검 (' + APP_VERSION + ')\n' +
+    '계정: ' + (fbUser.email || '').replace(/^(.{3}).*@/, '$1***@') + ' · 번호 ' + fbUser.uid.slice(0, 4) + '\n' +
+    '이 기기 번호: ' + FB_DEVICE_ID.slice(0, 4) + '\n\n' +
+    '[내역]\n클라우드 ' + (bd ? fbTxCount(bd.v) + '건' : '없음') + ' · 마지막 저장 ' + who(bd) + ' ' + when(bd && bd.t) + '\n' +
+    '이 기기(맞추기 전) ' + dgLocal + '건\n\n' +
+    '[연예산]\n클라우드 마지막 저장 ' + who(an) + ' ' + when(an && an.t) + '\n\n' +
+    '이번 점검: 받음 ' + down + '건 · 올림 ' + up + '건';
 }
 function fbSyncNow() { if (!fbUser) { fbLogin(); return; } fbReconcile(true); }
 
