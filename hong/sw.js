@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v125';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '동기화 글자를 누르면 클라우드·이 기기 내역 수와 마지막 저장 기기를 보여 주는 점검 창 추가';
+const CACHE_NAME = 'gagyebu-hong-v126';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = '설정에 동기화 점검 버튼, 동기화 실패 때 이유를 화면에 쉬운 말로 표시하고 15초 뒤 자동 재시도';
 
 // 설치
 self.addEventListener('install', (e) => {
