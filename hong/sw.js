@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v130';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = "v130: 자금흐름에서 항목을 끌어서 순서를 바꾸고 다른 통장으로 옮길 수 있어요 (왼쪽 ⠿ 잡고 끌기)";
+const CACHE_NAME = 'gagyebu-hong-v131';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = "v131: 자금흐름 이달 수입에 내역에 적은 수입이 자동으로 들어와요";
 
 // 설치
 self.addEventListener('install', (e) => {

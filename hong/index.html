@@ -1249,6 +1249,10 @@
   .cf-add-btn { background:none; border:1.5px solid #e2b96b; color:#e2b96b; border-radius:8px; padding:4px 14px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; }
   .cf-row { display:grid; gap:6px; align-items:center; margin-bottom:8px; }
   .cf-row.inc { grid-template-columns: 18px 1fr 120px 24px; }
+  .cf-row.inc-auto { grid-template-columns: 1fr 120px; padding:7px 8px; border-radius:6px; background:rgba(63,185,80,0.08); font-size:13px; }
+  .cf-row.inc-auto .cf-amt-t { text-align:right; font-weight:700; color:#3fb950; }
+  .cf-auto-tag { font-size:10px; color:var(--text2); margin-right:6px; }
+  .cf-auto-sub { font-size:11px; color:var(--text2); margin:8px 0 6px; }
   .cf-row.exp, .cf-col-head { grid-template-columns: 30px 1fr 1fr 96px 24px; }
   .cf-col-head { display:grid; gap:6px; font-size:10px; color:var(--text2); font-weight:600; margin-bottom:6px; }
   .cf-row input[type=text] { background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); padding:7px 8px; font-size:13px; font-family:inherit; width:100%; min-width:0; }
@@ -2289,7 +2293,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v130'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v131'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -8866,10 +8870,17 @@ function cfRenderAccountList(all) {
     all.accounts.map(a => `<option value="${cfEsc(a)}"></option>`).join('');
 }
 
+// 내역 탭에 적힌 이달 수입 (자동으로 가져옴)
+function cfAutoIncomes(ym) {
+  return loadData().transactions
+    .filter(t => t.type === 'income' && !t._plan && (t.date || '').startsWith(ym))
+    .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
 function cfRenderSummary(all) {
   const m = cfGetMonth(all, cfMonth);
   const groups = cfGroups(m);
-  const income = m.incomes.reduce((s, r) => s + (r.amount || 0), 0);
+  const autoInc = cfAutoIncomes(cfMonth).reduce((s, t) => s + (t.amount || 0), 0);
+  const income = autoInc + m.incomes.reduce((s, r) => s + (r.amount || 0), 0);
   const expense = groups.reduce((s, g) => s + g.total, 0);
   const doneGroups = groups.filter(g => m.accDone[g.acc]);
   const doneAmt = doneGroups.reduce((s, g) => s + g.total, 0);
@@ -8905,15 +8916,21 @@ function renderTab7() {
   const m = cfGetMonth(all, cfMonth);
   cfRenderAccountList(all);
 
-  document.getElementById('cfIncomeList').innerHTML = m.incomes.length
-    ? m.incomes.map(r => `
+  const autoRows = cfAutoIncomes(cfMonth);
+  const autoHtml = autoRows.length
+    ? `<div class="cf-auto-sub">📒 내역에 적은 수입 (자동)</div>` + autoRows.map(t => `
+      <div class="cf-row inc-auto"><span><span class="cf-auto-tag">${t.date.slice(8, 10) * 1}일</span>${cfEsc(t.memo || t.category)}</span><span class="cf-amt-t">${formatKRW(t.amount)}</span></div>`).join('')
+      + (m.incomes.length ? `<div class="cf-auto-sub">✍️ 직접 적은 수입</div>` : '')
+    : '';
+  document.getElementById('cfIncomeList').innerHTML = (m.incomes.length || autoRows.length)
+    ? autoHtml + m.incomes.map(r => `
       <div class="cf-row inc" data-id="${r.id}">
         <span class="cf-drag" data-kind="inc" title="끌어서 옮기기">⠿</span>
         <input type="text" placeholder="예: 월급" value="${cfEsc(r.name)}" onchange="updateCf('incomes','${r.id}','name',this)">
         <input type="text" class="cf-amt" inputmode="numeric" placeholder="금액" value="${cfFmt(r.amount)}" onchange="updateCf('incomes','${r.id}','amount',this)">
         <button class="cf-del" onclick="delCf('incomes','${r.id}')">✕</button>
       </div>`).join('') + `<div class="cf-total"><span>수입 합계</span><span id="cfIncTotalRow" style="color:#3fb950"></span></div>`
-    : `<div class="cf-empty">+ 버튼을 눌러 이달 수입을 적어주세요</div>`;
+    : `<div class="cf-empty">내역에 적은 수입이 여기 자동으로 들어와요. 아직 안 들어온 수입은 + 버튼으로 적어주세요</div>`;
 
   const groups = cfGroups(m);
   document.getElementById('cfItemList').innerHTML = groups.length
