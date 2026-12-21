@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v129';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = '월 결산 카드(매달 처음 열 때 지난달 결과·올해 속도), 내역 탭 정산 버튼 삭제';
+const CACHE_NAME = 'gagyebu-hong-v130';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = "v130: 자금흐름에서 항목을 끌어서 순서를 바꾸고 다른 통장으로 옮길 수 있어요 (왼쪽 ⠿ 잡고 끌기)";
 
 // 설치
 self.addEventListener('install', (e) => {

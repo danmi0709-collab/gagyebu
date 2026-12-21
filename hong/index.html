@@ -1248,7 +1248,7 @@
   .cf-head-title { font-weight:700; font-size:14px; }
   .cf-add-btn { background:none; border:1.5px solid #e2b96b; color:#e2b96b; border-radius:8px; padding:4px 14px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; }
   .cf-row { display:grid; gap:6px; align-items:center; margin-bottom:8px; }
-  .cf-row.inc { grid-template-columns: 1fr 120px 24px; }
+  .cf-row.inc { grid-template-columns: 18px 1fr 120px 24px; }
   .cf-row.exp, .cf-col-head { grid-template-columns: 30px 1fr 1fr 96px 24px; }
   .cf-col-head { display:grid; gap:6px; font-size:10px; color:var(--text2); font-weight:600; margin-bottom:6px; }
   .cf-row input[type=text] { background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); padding:7px 8px; font-size:13px; font-family:inherit; width:100%; min-width:0; }
@@ -1266,18 +1266,25 @@
   .cf-group { border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px; }
   .cf-group.done { background:rgba(63,185,80,0.07); border-color:rgba(63,185,80,0.55); }
   .cf-group.no-acc { border-style:dashed; }
-  .cf-group-head { display:grid; grid-template-columns:30px 1fr auto; gap:8px; align-items:center; margin-bottom:8px; }
+  .cf-group-head { display:grid; grid-template-columns:18px 30px 1fr auto; gap:8px; align-items:center; margin-bottom:8px; }
   .cf-acc-name { background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); padding:7px 8px; font-size:14px; font-weight:700; font-family:inherit; width:100%; min-width:0; }
   .cf-acc-name:focus { outline:none; border-color:#e2b96b; }
   .cf-group-total { font-weight:700; color:#f85149; font-size:14px; white-space:nowrap; }
-  .cf-row.item { grid-template-columns: 1fr 110px 24px; }
-  .cf-row.item4 { grid-template-columns: 1fr 96px 80px 24px; }
-  .cf-group .cf-row { margin-left:38px; }
+  .cf-row.item { grid-template-columns: 18px 1fr 110px 24px; }
+  .cf-row.item4 { grid-template-columns: 18px 1fr 96px 80px 24px; }
+  .cf-group .cf-row { margin-left:26px; }
+  .cf-drag { cursor:grab; color:var(--text3); font-size:16px; line-height:1; text-align:center; user-select:none; -webkit-user-select:none; touch-action:none; padding:8px 0; }
+  .cf-drag:hover { color:#e2b96b; }
+  .cf-drag-ghost { position:fixed; z-index:99999; pointer-events:none; opacity:.92; box-shadow:0 6px 18px rgba(0,0,0,.45); background:var(--card, var(--bg)); border:1px solid #e2b96b; border-radius:8px; }
+  .cf-dragging { opacity:.35; }
+  .cf-drop-before { box-shadow:0 -3px 0 #e2b96b; }
+  .cf-drop-after { box-shadow:0 3px 0 #e2b96b; }
+  .cf-drop-into { outline:2px dashed #e2b96b; outline-offset:-2px; }
   .cf-sub-add { background:none; border:none; color:var(--accent); font-size:12px; cursor:pointer; padding:2px 0 0 38px; font-family:inherit; }
   @media (max-width:420px) {
     .cf-group .cf-row { margin-left:0; }
     .cf-sub-add { padding-left:0; }
-    .cf-row.item4 { grid-template-columns: 1fr 82px 70px 20px; gap:4px; }
+    .cf-row.item4 { grid-template-columns: 16px 1fr 82px 70px 20px; gap:4px; }
   }
   .cf-acc-total { border-top:1px solid var(--border); margin-top:4px; padding-top:10px; font-weight:700; color:#f85149; }
   @media (max-width:420px) {
@@ -2282,7 +2289,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v129'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v130'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -8665,6 +8672,134 @@ function renameCfAcc(gid, el) {
   renderTab7();
 }
 
+// ── 끌어서 옮기기 (마우스·손가락 모두) ──
+let _cfDrag = null;
+function cfDragStart(e) {
+  const h = e.target.closest && e.target.closest('.cf-drag');
+  if (!h || (e.button != null && e.button > 0)) return;
+  const kind = h.dataset.kind;
+  const el = kind === 'group' ? h.closest('.cf-group') : h.closest('.cf-row');
+  if (!el) return;
+  e.preventDefault();
+  const r = el.getBoundingClientRect();
+  const ghost = el.cloneNode(true);
+  ghost.classList.add('cf-drag-ghost');
+  ghost.style.width = r.width + 'px'; ghost.style.left = r.left + 'px'; ghost.style.top = r.top + 'px';
+  ghost.style.margin = '0';
+  document.body.appendChild(ghost);
+  el.classList.add('cf-dragging');
+  _cfDrag = { kind, el, ghost, dy: e.clientY - r.top, dx: e.clientX - r.left, x: e.clientX, y: e.clientY, target: null, pid: e.pointerId, raf: 0 };
+  try { h.setPointerCapture(e.pointerId); } catch (_) {}
+  cfDragTick();
+}
+function cfDragMove(e) {
+  if (!_cfDrag || e.pointerId !== _cfDrag.pid) return;
+  e.preventDefault();
+  _cfDrag.x = e.clientX; _cfDrag.y = e.clientY;
+  cfDragUpdate();
+}
+function cfDragUpdate() {
+  const d = _cfDrag; if (!d) return;
+  d.ghost.style.left = (d.x - d.dx) + 'px';
+  d.ghost.style.top = (d.y - d.dy) + 'px';
+  document.querySelectorAll('.cf-drop-before,.cf-drop-after,.cf-drop-into').forEach(n => n.classList.remove('cf-drop-before', 'cf-drop-after', 'cf-drop-into'));
+  d.target = null;
+  const under = document.elementFromPoint(d.x, d.y);
+  if (!under) return;
+  if (d.kind === 'group') {
+    const g = under.closest('.cf-group');
+    if (g && g !== d.el) {
+      const r = g.getBoundingClientRect(), after = d.y > r.top + r.height / 2;
+      d.target = { el: g, after }; g.classList.add(after ? 'cf-drop-after' : 'cf-drop-before');
+    }
+  } else if (d.kind === 'inc') {
+    const row = under.closest('#cfIncomeList .cf-row.inc');
+    if (row && row !== d.el) {
+      const r = row.getBoundingClientRect(), after = d.y > r.top + r.height / 2;
+      d.target = { el: row, after }; row.classList.add(after ? 'cf-drop-after' : 'cf-drop-before');
+    }
+  } else {
+    const row = under.closest('#cfItemList .cf-row');
+    const grp = under.closest('#cfItemList .cf-group');
+    if (row && row !== d.el) {
+      const r = row.getBoundingClientRect(), after = d.y > r.top + r.height / 2;
+      d.target = { el: row, after }; row.classList.add(after ? 'cf-drop-after' : 'cf-drop-before');
+    } else if (grp && !row) {
+      d.target = { group: grp }; grp.classList.add('cf-drop-into');
+    }
+  }
+}
+// 화면 가장자리에 닿으면 자동으로 스크롤
+function cfDragTick() {
+  const d = _cfDrag; if (!d) return;
+  const edge = 70, vh = window.innerHeight;
+  let sp = 0;
+  if (d.y < edge) sp = -Math.ceil((edge - d.y) / 6);
+  else if (d.y > vh - edge) sp = Math.ceil((d.y - (vh - edge)) / 6);
+  if (sp) { window.scrollBy(0, sp); cfDragUpdate(); }
+  d.raf = requestAnimationFrame(cfDragTick);
+}
+function cfDragEnd(e, cancel) {
+  const d = _cfDrag; if (!d || (e && e.pointerId !== d.pid)) return;
+  _cfDrag = null;
+  cancelAnimationFrame(d.raf);
+  d.ghost.remove();
+  document.querySelectorAll('.cf-drop-before,.cf-drop-after,.cf-drop-into,.cf-dragging').forEach(n => n.classList.remove('cf-drop-before', 'cf-drop-after', 'cf-drop-into', 'cf-dragging'));
+  if (cancel || !d.target) return;
+  cfDragApply(d);
+}
+function cfDragApply(d) {
+  const all = loadCashflow();
+  const m = cfGetMonth(all, cfMonth);
+  const idOf = el => el.dataset.id;
+  if (d.kind === 'inc') {
+    const arr = m.incomes, i = arr.findIndex(r => r.id === idOf(d.el));
+    if (i < 0) return;
+    const [it] = arr.splice(i, 1);
+    let j = arr.findIndex(r => r.id === idOf(d.target.el));
+    if (j < 0) { arr.splice(i, 0, it); return; }
+    arr.splice(d.target.after ? j + 1 : j, 0, it);
+  } else if (d.kind === 'group') {
+    const groups = cfGroups(m);
+    const accOf = el => el.dataset.acc || '';
+    const from = groups.findIndex(g => g.acc === accOf(d.el));
+    if (from < 0) return;
+    const [g] = groups.splice(from, 1);
+    let j = groups.findIndex(x => x.acc === accOf(d.target.el));
+    if (j < 0) return;
+    groups.splice(d.target.after ? j + 1 : j, 0, g);
+    m.items = groups.reduce((a, x) => a.concat(x.items), []);
+  } else {
+    const i = m.items.findIndex(r => r.id === idOf(d.el));
+    if (i < 0) return;
+    const [it] = m.items.splice(i, 1);
+    const oldAcc = it.account || '';
+    if (d.target.group) {
+      const acc = d.target.group.dataset.acc || '';
+      it.account = acc;
+      let last = -1;
+      m.items.forEach((r, k) => { if ((r.account || '') === acc) last = k; });
+      if (last < 0) m.items.push(it); else m.items.splice(last + 1, 0, it);
+    } else {
+      const tgt = m.items.find(r => r.id === idOf(d.target.el));
+      if (!tgt) { m.items.splice(i, 0, it); return; }
+      it.account = tgt.account || '';
+      const j = m.items.indexOf(tgt);
+      m.items.splice(d.target.after ? j + 1 : j, 0, it);
+    }
+    const newAcc = it.account || '';
+    if (newAcc !== oldAcc && !m.items.some(r => (r.account || '') === oldAcc)) delete m.accDone[oldAcc];
+    cfRememberAccount(all, newAcc);
+  }
+  saveCashflow(all);
+  renderTab7();
+}
+document.addEventListener('pointerdown', cfDragStart);
+document.addEventListener('pointermove', cfDragMove, { passive: false });
+document.addEventListener('pointerup', e => cfDragEnd(e, false));
+document.addEventListener('pointercancel', e => cfDragEnd(e, true));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && _cfDrag) cfDragEnd({ pointerId: _cfDrag.pid }, true); });
+
 function delCf(kind, id) {
   const all = loadCashflow();
   const m = cfGetMonth(all, cfMonth);
@@ -8772,7 +8907,8 @@ function renderTab7() {
 
   document.getElementById('cfIncomeList').innerHTML = m.incomes.length
     ? m.incomes.map(r => `
-      <div class="cf-row inc">
+      <div class="cf-row inc" data-id="${r.id}">
+        <span class="cf-drag" data-kind="inc" title="끌어서 옮기기">⠿</span>
         <input type="text" placeholder="예: 월급" value="${cfEsc(r.name)}" onchange="updateCf('incomes','${r.id}','name',this)">
         <input type="text" class="cf-amt" inputmode="numeric" placeholder="금액" value="${cfFmt(r.amount)}" onchange="updateCf('incomes','${r.id}','amount',this)">
         <button class="cf-del" onclick="delCf('incomes','${r.id}')">✕</button>
@@ -8786,6 +8922,7 @@ function renderTab7() {
       const noAcc = !g.acc; // 통장 미정 칸: 항목마다 통장을 따로 정할 수 있음
       const rows = g.items.map(r => `
         <div class="cf-row ${noAcc ? 'item4' : 'item'}" data-id="${r.id}">
+          <span class="cf-drag" data-kind="item" title="끌어서 옮기기">⠿</span>
           <input type="text" placeholder="용도" value="${cfEsc(r.purpose)}" onchange="updateCf('items','${r.id}','purpose',this)">
           <input type="text" class="cf-amt" inputmode="numeric" placeholder="금액" value="${cfFmt(r.amount)}" onchange="updateCf('items','${r.id}','amount',this)">
           ${noAcc ? `<input type="text" list="cfAccountList" placeholder="통장" onchange="updateCf('items','${r.id}','account',this)">` : ''}
@@ -8794,6 +8931,7 @@ function renderTab7() {
       return `
       <div class="cf-group${done ? ' done' : ''}${noAcc ? ' no-acc' : ''}" data-acc="${cfEsc(g.acc)}">
         <div class="cf-group-head">
+          <span class="cf-drag" data-kind="group" title="끌어서 옮기기">⠿</span>
           <input type="checkbox" class="cf-check" ${done ? 'checked' : ''} onchange="toggleCfAcc('${g.gid}',this)" title="이 통장에 돈 넣었으면 체크">
           <input type="text" class="cf-acc-name" list="cfAccountList" placeholder="${noAcc ? '통장 미정 (이름 적으면 전부 이동)' : '통장 이름'}" value="${cfEsc(g.acc)}" onchange="renameCfAcc('${g.gid}',this)">
           <span class="cf-group-total" id="cfg-${g.gid}">${formatKRW(g.total)}</span>
