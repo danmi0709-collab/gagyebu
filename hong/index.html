@@ -2236,6 +2236,10 @@
     </div>
     <div class="cf-bar-bg"><div class="cf-bar" id="cfBar" style="width:0%"></div></div>
   </div>
+  <div class="card" id="cfAccCard" style="display:none">
+    <div class="card-title">통장별 합계</div>
+    <div id="cfAccList"></div>
+  </div>
   <div class="card">
     <div class="cf-head">
       <span class="cf-head-title" style="color:#3fb950">💰 이달 수입</span>
@@ -2251,10 +2255,6 @@
     <div id="cfItemList"></div>
     <div id="cfCopyArea"></div>
     <button class="cf-copy-btn" onclick="importCfFixed()">📥 연예산 고정지출 불러오기</button>
-  </div>
-  <div class="card" id="cfAccCard" style="display:none">
-    <div class="card-title">통장별 합계</div>
-    <div id="cfAccList"></div>
   </div>
   <datalist id="cfAccountList"></datalist>
 </div>
@@ -2293,7 +2293,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v131'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v132'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
