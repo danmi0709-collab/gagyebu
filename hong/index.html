@@ -2297,7 +2297,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v134'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v135'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -2521,13 +2521,19 @@ const SEC_OPTIONS_EXPENSE = [
 ];
 
 // 연예산 항목명으로 섹션키 반환
-function getCategoryBudgetKey(cat, type) {
+// 내역 입력·수정 칸에서 고른 날짜의 연도 (날짜가 없으면 연예산 탭에서 보는 해)
+function txYearOfSel(itemSelId) {
+  const id = itemSelId === 'editCategory' ? 'editDate' : 'inputDate';
+  const v = ((document.getElementById(id) || {}).value || '').slice(0, 4);
+  return /^\d{4}$/.test(v) ? parseInt(v) : currentYear;
+}
+function getCategoryBudgetKey(cat, type, y) {
   if (type === 'income') return 'income';
   if (type === 'saving') {
     const liabs = loadAssets().liabilities.map(l => l.name);
     return liabs.includes(cat) ? 'debtRepay' : 'saving';
   }
-  const d = getYearData();
+  const d = getYearData(y);
   for (const sec of ['fixed','variable','edu','special','activity']) {
     if ((d[sec]||[]).some(r => r.name === cat)) return sec;
   }
@@ -2536,11 +2542,11 @@ function getCategoryBudgetKey(cat, type) {
 
 // 카테고리 → 그룹 반환 (내역 목록 뱃지용)
 // 항목→그룹 캐시 (연예산 저장 시 무효화)
-let _groupCache = null;
+let _groupCache = {};
 
-function _buildGroupCache() {
+function _buildGroupCache(y) {
   const cache = {};
-  const d = getYearData();
+  const d = getYearData(y);
   for (const [sec, kor] of Object.entries(SEC_TO_GROUP)) {
     for (const r of (d[sec] || [])) {
       if (r.name) cache[r.name] = kor;
@@ -2550,19 +2556,20 @@ function _buildGroupCache() {
   for (const [group, cats] of Object.entries(CATEGORIES.expense)) {
     for (const cat of cats) { if (!cache[cat]) cache[cat] = group; }
   }
-  _groupCache = cache;
+  _groupCache[y || currentYear] = cache;
 }
 
-function invalidateGroupCache() { _groupCache = null; }
+function invalidateGroupCache() { _groupCache = {}; }
 
-function getCategoryGroup(cat) {
-  if (!_groupCache) _buildGroupCache();
-  return _groupCache[cat] || null;
+function getCategoryGroup(cat, y) {
+  const k = y || currentYear;
+  if (!_groupCache[k]) _buildGroupCache(k);
+  return _groupCache[k][cat] || null;
 }
 
 // 그룹 키에 해당하는 항목 이름 배열
-function getItemsForGroup(secKey) {
-  const d = getYearData();
+function getItemsForGroup(secKey, y) {
+  const d = getYearData(y);
   return ((d[secKey]||[])).map(r => r.name).filter(n => n);
 }
 
@@ -2583,14 +2590,14 @@ function buildGroupSelect(type, groupSelId, itemSelId, selGroup) {
 // 항목 셀렉트 빌드
 function buildItemSelect(secKey, itemSelId, selItem) {
   const items = secKey === 'income'
-    ? getYearData().income.map(r => r.name).filter(n => n)
+    ? getYearData(txYearOfSel(itemSelId)).income.map(r => r.name).filter(n => n)
     : secKey === 'saving'
     ? CATEGORIES.saving
     : secKey === 'debtRepay'
     ? (loadAssets().liabilities.map(l => l.name).filter(n => n).length
         ? loadAssets().liabilities.map(l => l.name).filter(n => n)
         : ['─ 자산탭에 부채를 먼저 추가해주세요 ─'])
-    : getItemsForGroup(secKey);
+    : getItemsForGroup(secKey, txYearOfSel(itemSelId));
   const sel = document.getElementById(itemSelId);
   const addOpt = (itemSelId === 'inputCategory' && ['fixed','variable','edu','special','activity'].indexOf(secKey) >= 0) ? '<option value="__new__">➕ 새 항목 추가 (연예산에 같이 넣어요)</option>' : '';
   if (!items.length) {
@@ -3018,6 +3025,19 @@ function setType(type, useDefault) {
   }
 }
 
+// 날짜(연도)를 바꾸면 그 해 연예산의 항목으로 목록을 다시 만들어요 (고른 항목은 가능하면 유지)
+function refreshItemsForDate(groupId, itemId) {
+  const g = document.getElementById(groupId), it = document.getElementById(itemId);
+  if (!g || !it) return;
+  const keep = it.value;
+  buildItemSelect(g.value, itemId, keep);
+  if (keep && [...it.options].some(o => o.value === keep)) it.value = keep;
+}
+document.addEventListener('change', e => {
+  if (e.target && e.target.id === 'inputDate') { const y = (e.target.value || '').slice(0, 4); if (y !== window._lastInYear) { window._lastInYear = y; refreshItemsForDate('inputGroup', 'inputCategory'); } }
+  if (e.target && e.target.id === 'editDate') refreshItemsForDate('editGroup', 'editCategory');
+});
+
 function onGroupChange() {
   const grp = document.getElementById('inputGroup').value;
   buildItemSelect(grp, 'inputCategory');
@@ -3326,7 +3346,7 @@ function renderTab1() {
                        (daySaving  ? `<span style="color:#79c0ff"> ↓${formatKRW(daySaving)}</span>` : '');
 
     const items = dayTxs.map(t => {
-      const grp = t.type === 'expense' ? getCategoryGroup(t.category) : null;
+      const grp = t.type === 'expense' ? getCategoryGroup(t.category, parseInt(t.date)) : null;
       const grpClass = grp ? ` grp-${grp}` : '';
       const badge = grp ? `<span class="group-badge group-${grp}">${grp}</span>` : '';
       const sel = selectMode && selectedIds.has(t.id);
@@ -4929,7 +4949,7 @@ function openEditModal(id) {
   document.getElementById('editAmount').value = fmtN(t.amount);
   document.getElementById('editMemo').value   = t.memo || '';
   fillPaySelect('editPay', t.pay);
-  const grpKey = getCategoryBudgetKey(t.category, t.type);
+  const grpKey = getCategoryBudgetKey(t.category, t.type, parseInt(t.date));
   setEditType(t.type, grpKey, t.category);
 
   document.getElementById('editModal').classList.add('open');
@@ -6135,9 +6155,10 @@ function loadAnnual() {
 }
 function saveAnnual(d) { localStorage.setItem(ANNUAL_KEY, JSON.stringify(d)); invalidateGroupCache(); }
 
-function getYearData() {
+function getYearData(y) {
   const all = loadAnnual();
-  const d = all[currentYear] || {};
+  // y를 주면 그 해 연예산을 봐요(내역 입력용). 그 해 연예산이 없으면 지금 보는 해로 대신해요
+  const d = (y && all[y]) ? all[y] : (all[currentYear] || {});
   if (!d.income)   d.income   = [];
   if (!d.fixed)    d.fixed    = [];
   if (!d.variable) d.variable = [];
@@ -6307,10 +6328,10 @@ function applyHabitPay(pay) {
 function autoFillFromMemo(val) {
   const hint = document.getElementById('habitHint'), h = habitFor(val, currentType), done = [];
   hint.style.display = 'none';
-  const guess = h && h.category ? { group: getCategoryBudgetKey(h.category, currentType), item: h.category } : guessBudgetItem(val);
+  const guess = h && h.category ? { group: getCategoryBudgetKey(h.category, currentType, txYearOfSel('inputCategory')), item: h.category } : guessBudgetItem(val);
   const groupSel = document.getElementById('inputGroup');
   if (guess && groupSel && !_manCat && [...groupSel.options].some(o => o.value === guess.group)) {
-    const known = currentType !== 'expense' || getItemsForGroup(guess.group).indexOf(guess.item) >= 0;   // 연예산에 없는 옛 항목이면 건너뜀
+    const known = currentType !== 'expense' || getItemsForGroup(guess.group, txYearOfSel('inputCategory')).indexOf(guess.item) >= 0;   // 연예산에 없는 옛 항목이면 건너뜀
     if (known) {
       groupSel.value = guess.group;
       buildItemSelect(guess.group, 'inputCategory', guess.item);
@@ -9572,8 +9593,8 @@ function addBudgetItem(name, sec, year) {
   window.autoFillFromItem = function (v) {
     if (v === '__new__') {
       const grp = document.getElementById('inputGroup').value;
-      const name = (prompt('새 항목 이름을 적어 주세요.\n(' + currentYear + '년 연예산 "' + ((SEC_OPTIONS_EXPENSE.find(o => o.key === grp) || {}).label || '') + '"에 같이 추가돼요. 금액은 연예산 탭에서 정하세요.)') || '').trim();
-      if (name && addBudgetItem(name, grp, currentYear)) {
+      const name = (prompt('새 항목 이름을 적어 주세요.\n(' + txYearOfSel('inputCategory') + '년 연예산 "' + ((SEC_OPTIONS_EXPENSE.find(o => o.key === grp) || {}).label || '') + '"에 같이 추가돼요. 금액은 연예산 탭에서 정하세요.)') || '').trim();
+      if (name && addBudgetItem(name, grp, txYearOfSel('inputCategory'))) {
         buildItemSelect(grp, 'inputCategory', name);
         document.getElementById('inputCategory').value = name;
         showToast('✅ \'' + name + '\' 항목을 연예산에 추가했어요', '#4285f4');

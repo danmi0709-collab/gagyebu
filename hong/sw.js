@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v134';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = "v134: 연예산 항목을 다른 칸으로도 끌어 옮길 수 있어요 (예: 교육 → 변동)";
+const CACHE_NAME = 'gagyebu-hong-v135';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = "v135: 내역 입력창의 그룹·항목이 입력한 날짜의 해 연예산을 따라가요 (2027 날짜면 2027 항목)";
 
 // 설치
 self.addEventListener('install', (e) => {
