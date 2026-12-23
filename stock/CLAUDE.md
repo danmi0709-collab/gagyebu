@@ -8,3 +8,4 @@
 - 하루 요약(아침 비서 브리핑용)은 두 군데에 남는다: 중계 스크립트의 `DAILY_SNAPSHOT` 속성(doGet으로 읽음)과 저장소 `snapshot` 가지의 `stock/daily.json`. 브리핑은 깃허브 파일을 먼저 읽고, 없거나 낡았으면 doGet 주소를 쓴다. doGet 주소를 외부 읽기 도구로 읽다가 실패하는 일이 있어서 파일 쪽을 주 경로로 둔 것이다(2026-11-05).
 - `stock/daily.json`은 `main`에 두지 않는다. `snapshot` 가지에만 두어서 앱 배포(GitHub Pages)가 하루에 몇 번씩 다시 돌지 않게 한다.
 - 하루 요약의 `플래너` 칸(오늘·어제 PLAN/DO/독서/카테고리)은 밤 예약 작업 "하루 플래너 요약 노션 기록"(trig_01AQjJz9Uin8UxGyfBdgdJtU, 매일 23:47)이 `stock/daily.json`(snapshot 가지)을 raw.githubusercontent로 읽어 노션 "하루 플래너 기록" 페이지에 한 줄씩 쌓는다. 형식을 바꾸면 그 지시문도 맞춘다.
+- ✅ 할일 점수: 비서앱·플래너 `todos`(읽기만)에서 완료한 할일 1개당 그날 +1점(`done['todo_<id>']`). 완료일은 `doneDate`, 새벽 3시 전 완료는 전날. `S.todoPtsSince`(기능 켠 날)부터만 반영해서 그 전 주가는 안 바뀐다. 하루 목표 점수는 그대로라 할일을 하면 주가가 더 오르는 구조.
