@@ -451,6 +451,12 @@ function render() {
   plWriteTicker(C);
 }
 
+function todoSectorRow(rec) {
+  const n = Object.keys((rec && rec.done) || {}).filter(isTodoKey).length;
+  if (!n && !S.todoPtsSince) return '';
+  return `<div class="sector"><span class="em">✅</span><span class="nm">할일</span>
+    <span class="bar"><i style="width:${Math.min(100, n * 20)}%"></i></span><span class="pt num">${n}개 +${n * TODO_PTS}점</span></div>`;
+}
 function viewHome(C) {
   const L = C.last, chg = L.close - L.open, st = S.settings;
   const tRec = S.days[L.date] || {};
@@ -461,7 +467,7 @@ function viewHome(C) {
     if (!activeOn(s, null, L.date) && !got) return '';
     return `<div class="sector"><span class="em">${esc(s.emoji)}</span><span class="nm">${esc(s.name)}</span>
       <span class="bar"><i style="width:${got / max * 100}%"></i></span><span class="pt num">${got}/${max}점</span></div>`;
-  }).join('');
+  }).join('') + todoSectorRow(tRec);
   const news = C.news.slice(0, 12).map(n => `<div class="news"><span class="d">${md(n.date)}</span><span>${esc(n.text)}${n.live ? ' <span class="muted small">(오늘)</span>' : ''}</span></div>`).join('')
     || '<div class="muted small">아직 뉴스가 없어. 오늘 장부터 시작!</div>';
   const cap = L.close * S.shares;
@@ -513,7 +519,13 @@ function viewToday(C) {
     ${its.map(i => `<button class="item ${done[i.id] ? 'done' : ''}" data-item="${i.id}" ${rec.off ? 'disabled style="opacity:.4"' : ''}>
       <span class="check">✓</span><span class="t">${i.core ? '⭐ ' : ''}${esc(i.name)}${!activeOn(s, i, EDIT_DAY) ? ' <span class="muted small">(완료된 항목)</span>' : endOf(s, i) === addD(EDIT_DAY, 1) ? ` <span class="muted small">🏁 ${EDIT_DAY === today() ? '오늘' : '이날'} 완료</span>` : ''}</span><span class="p">+${done[i.id] || i.pts}점</span></button>`).join('')}
   </div>`;
-  }).join('');
+  }).join('') + (() => {
+    const keys = Object.keys(done).filter(isTodoKey);
+    const byId = Object.fromEntries(PL.todos.map(t => ['todo_' + t.id, t]));
+    return `<div class="card"><h3>✅ 할일</h3><p class="muted small" style="margin:-4px 0 8px">완료 1개당 +${TODO_PTS}점 · 비서앱·플래너에서 체크하면 자동</p>
+      ${keys.length ? keys.map(k => `<div class="item done" style="cursor:default"><span class="check">✓</span><span class="t">${esc((byId[k] || {}).text || '(지운 할일)')}</span><span class="p">+${done[k]}점</span></div>`).join('')
+        : `<div class="muted small">${S.todoPtsSince && EDIT_DAY < S.todoPtsSince ? `${md(S.todoPtsSince)}부터 적용돼` : '아직 끝낸 할일이 없어'}</div>`}</div>`;
+  })();
   return `<div class="wrap">
   <div class="sticky">
     <div class="daytabs">${eds.map(d => `<button data-day="${d}" class="${d === EDIT_DAY ? 'on' : ''}">${label(d)} ${md(d)}(${WD[pd(d).getDay()]})</button>`).join('')}</div>
@@ -619,11 +631,11 @@ function weekReport(C, mon) {
   const items = allItems(), byId = Object.fromEntries(items.map(i => [i.id, i]));
   const secPts = {}, itemCnt = {};
   ds.forEach(d => Object.entries(((S.days[d.date] || {}).done) || {}).forEach(([id, p]) => {
-    const it = byId[id], sk = it ? `${it.sec.emoji}${it.sec.name}` : '기타';
+    const it = byId[id], sk = it ? `${it.sec.emoji}${it.sec.name}` : isTodoKey(id) ? '✅할일' : '기타';
     secPts[sk] = (secPts[sk] || 0) + p;
     if (it) itemCnt[id] = (itemCnt[id] || 0) + 1;
   }));
-  const secLine = S.sectors.filter(s => activeOn(s, null, mon) || secPts[s.emoji + s.name]).map(s => `${s.emoji}${s.name} ${secPts[s.emoji + s.name] || 0}점`).concat(secPts['기타'] ? [`기타 ${secPts['기타']}점`] : []).join(' · ');
+  const secLine = S.sectors.filter(s => activeOn(s, null, mon) || secPts[s.emoji + s.name]).map(s => `${s.emoji}${s.name} ${secPts[s.emoji + s.name] || 0}점`).concat(secPts['✅할일'] ? [`✅할일 ${secPts['✅할일']}점`] : []).concat(secPts['기타'] ? [`기타 ${secPts['기타']}점`] : []).join(' · ');
   const itemLine = items.filter(i => activeOn(i.sec, i, mon) || itemCnt[i.id]).map(i => `${i.name} ${itemCnt[i.id] || 0}회${activeOn(i.sec, i, sun) ? '' : ' (완료)'}`).join(', ');
   const open = ds.filter(d => !d.off);
   const goalDays = open.filter(d => d.ratio >= 1 && !d.coreMiss).length, upDays = open.filter(d => d.base >= 0).length, offDays = ds.length - open.length;
@@ -728,8 +740,8 @@ const PLANNER_FB = {
   appId: "1:147900638424:web:882d4c582c5e8a9c8da3ad"
 };
 const BISSA_CATS = [['self', '자기개발', '🌱'], ['writer', '소설가', '✍️'], ['investor', '투자자', '💰'], ['family', '가족', '👧'], ['school', '학교', '🏫']];
-const PL = { user: null, routines: [], weightLog: {}, catNames: {}, sleepLog: {}, books: [], hall: [], ceo: {}, pdata: {}, status: 'off', at: null, ref: null, got: {} };
-const PL_KEYS = ['routines', 'weightLog', 'catNames', 'sleepLog', 'books', 'hallOfFame', 'ceoDaily', 'plannerData'];
+const PL = { user: null, routines: [], weightLog: {}, catNames: {}, sleepLog: {}, books: [], hall: [], ceo: {}, pdata: {}, todos: [], status: 'off', at: null, ref: null, got: {} };
+const PL_KEYS = ['routines', 'weightLog', 'catNames', 'sleepLog', 'books', 'hallOfFame', 'ceoDaily', 'plannerData', 'todos'];
 const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
 const isBissaDay = d => !!(S.planner && S.planner.on && S.planner.since && d >= S.planner.since);
 const scoredRoutines = () => PL.routines.filter(r => !r.paused && +r.pts >= 1 && +r.pts <= 5);
@@ -758,6 +770,7 @@ async function plannerInit() {
         if (key === 'books') PL.books = Array.isArray(v) ? v : [];
         if (key === 'hallOfFame') PL.hall = Array.isArray(v) ? v : [];
         if (key === 'ceoDaily') PL.ceo = v && typeof v === 'object' ? v : {};
+        if (key === 'todos') PL.todos = Array.isArray(v) ? v : [];
         if (key === 'plannerData') { PL.pdata = v && typeof v === 'object' ? v : {}; syncDaily(); }
         PL.got[key] = true;
         if (PL.got.routines) { PL.status = 'ok'; PL.at = new Date(); applyPlanner(); }
@@ -799,14 +812,23 @@ function syncBissaItems() {
   return changed;
 }
 // 루틴 완료 기록(doneDates) → 그날 체크. 전환일 이후 최근 3일만, 매번 비서앱 기준으로 다시 계산
+// ✅ 비서앱·플래너 할일: 완료한 할일 1개당 그날 +1점 (이 기능을 켠 날부터. 지난 주가는 안 바꿈)
+// 완료 시각이 새벽 3시 전이면 전날로 친다(플래너 하루 기준과 같게)
+const TODO_PTS = 1;
+const todoDay = t => (t && t.done && t.doneDate) ? (t.doneTime && t.doneTime < '03:00' ? addD(t.doneDate, -1) : t.doneDate) : null;
+const isTodoKey = id => String(id).startsWith('todo_');
+const todosDoneOn = d => PL.todos.filter(t => todoDay(t) === d);
 function applyPlanner() {
   if (!S.planner || !S.planner.on || PL.status !== 'ok' || !S.planner.since) return;
   let changed = syncBissaItems();
+  if (!S.todoPtsSince) { S.todoPtsSince = today(); changed = true; }
   const items = allItems().filter(i => i.sec.id.startsWith('bissa_'));
   for (const d of editableDays()) {
     if (d < S.planner.since) continue;
     const done = {};
     items.forEach(it => { if (!activeOn(it.sec, it, d)) return; const r = plRoutine(it.id.slice(1)); if (r && (r.doneDates || []).includes(d)) done[it.id] = it.pts; });
+    if (PL.got.todos && S.todoPtsSince && d >= S.todoPtsSince) todosDoneOn(d).forEach(t => { done['todo_' + t.id] = TODO_PTS; });
+    else Object.entries((S.days[d] || {}).done || {}).forEach(([k, v]) => { if (isTodoKey(k)) done[k] = v; });   // 할일 목록을 아직 못 받았으면 기존 할일 점수 유지
     const rec = S.days[d] || {}, coreIds = coreIdsOn(d);
     if (JSON.stringify(rec.done || {}) !== JSON.stringify(done) || JSON.stringify(rec.coreIds || []) !== JSON.stringify(coreIds) || !rec.target) {
       rec.done = done; rec.coreIds = coreIds; if (!rec.target) rec.target = S.settings.target; rec.src = 'bissa'; S.days[d] = rec; changed = true;
