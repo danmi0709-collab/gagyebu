@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v136';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = "v136: 2027년에 교육 항목이 없으면 교육 칸과 내역 입력의 교육 그룹을 숨겨요";
+const CACHE_NAME = 'gagyebu-hong-v137';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = "v137: 엑셀 가져오기 - 카카오뱅크 출금 지원, 비슷한 내역이 있으면 같은 건지 묻고 엑셀 기준으로 맞춰요";
 
 // 설치
 self.addEventListener('install', (e) => {

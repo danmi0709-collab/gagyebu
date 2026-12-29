@@ -1370,6 +1370,11 @@
   .ia-pf-cancel { padding:10px 18px; border-radius:10px; border:1px solid var(--border); background:var(--card2); color:var(--text); cursor:pointer; font-family:inherit; }
   .ia-pf-apply { padding:10px 22px; border-radius:10px; border:none; background:var(--accent); color:#fff; font-weight:700; cursor:pointer; font-family:inherit; }
   .ia-pf-apply:disabled { opacity:.4; cursor:default; }
+  .imp-pair { border:1px solid var(--border); border-radius:10px; padding:8px 10px; margin-bottom:8px; background:var(--card2); font-size:12px; line-height:1.6; }
+  .imp-pair .imp-l { color:var(--text2); } .imp-pair b { color:var(--text); }
+  .imp-seg { display:flex; gap:4px; margin-top:6px; }
+  .imp-seg button { flex:1; padding:6px 4px; font-size:11px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text2); cursor:pointer; font-family:inherit; }
+  .imp-seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
   @media (max-width: 600px) { .ia-pf-row { grid-template-columns:24px 1fr; } .ia-pf-old, .ia-pf-edit { grid-column:2; } }
   .ia-bar-row.clk { cursor:pointer; border-radius:6px; } .ia-bar-row.clk:hover { background:var(--card2); }
   .ia-bar-row.pick { background:var(--card2); box-shadow:0 0 0 1px var(--accent) inset; }
@@ -2297,7 +2302,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v136'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v137'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -5168,7 +5173,7 @@ function parseKakaoExcel(e) {
       const AMOUNT_KEYS = ['금액','거래금액','결제금액','출금액','사용금액'];
       const NOTE_KEYS   = ['비고','상태','메모','거래상태'];
 
-      let headerIdx = -1, colDate = -1, colMerchant = -1, colAmount = -1, colNote = -1;
+      let headerIdx = -1, colDate = -1, colMerchant = -1, colAmount = -1, colNote = -1, colKind = -1, colBankMemo = -1;
 
       for (let r = 0; r < Math.min(rows.length, 10); r++) {
         const row = rows[r].map(c => String(c).trim());
@@ -5180,6 +5185,10 @@ function parseKakaoExcel(e) {
           colMerchant = row.findIndex(c => MERCHANT_KEYS.some(k => c.includes(k)));
           colAmount   = aIdx;
           colNote     = row.findIndex(c => NOTE_KEYS.some(k => c.includes(k)));
+          // 카카오뱅크 거래내역: 구분(입금/출금) · 내용 · 메모 열이 있으면 은행 모드 (출금만, 메모가 있으면 메모를 이름으로)
+          colKind     = row.findIndex(c => c === '구분');
+          colBankMemo = row.findIndex(c => c === '메모');
+          if (colKind >= 0 && colBankMemo >= 0) colNote = -1;
           break;
         }
       }
@@ -5211,13 +5220,20 @@ function parseKakaoExcel(e) {
 
         const type     = amtNum > 0 ? 'income' : 'expense';
         const amount   = Math.abs(amtNum);
-        const merchant = colMerchant >= 0 ? String(row[colMerchant] || '').trim() : '';
+        let merchant = colMerchant >= 0 ? String(row[colMerchant] || '').trim() : '';
+        if (colKind >= 0 && colBankMemo >= 0) {   // 카카오뱅크: 출금만, 메모가 있으면 메모를 이름으로
+          if (String(row[colKind] || '').trim() !== '출금' || type !== 'expense') continue;
+          const bm = String(row[colBankMemo] || '').trim();
+          if (bm) merchant = bm;
+        }
+        let cat = type === 'income' ? '기타 수입' : guessCategory(merchant);
+        if (type === 'expense') { try { const g = guessBudgetItem(merchant); if (g && g.item) cat = g.item; } catch (e) {} }   // 연예산 항목으로 자동 분류
 
         txs.push({
           id: String(Date.now() + r),
           date,
           type,
-          category: type === 'income' ? '기타 수입' : guessCategory(merchant),
+          category: cat,
           amount,
           memo: merchant
         });
@@ -5341,18 +5357,104 @@ function importPay(t) {   // 가져온 내역에 지난 기록의 지불방법 �
   const h = habitFor(t.memo); if (h && h.pay) t.pay = h.pay;
   return t;
 }
+// ── 가져오기: 같은 내역·비슷한 내역(엑셀 우선) ──
+const IMP_SEEN_KEY = 'my_import_seen';
+function impSeen() { try { return new Set(JSON.parse(localStorage.getItem(IMP_SEEN_KEY) || '[]')); } catch (e) { return new Set(); } }
+function impDays(a, b) { return Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 86400000); }
+function impScore(t, e) {   // 비슷하면 숫자(작을수록 비슷), 아니면 null
+  if (e.type !== t.type) return null;
+  const dd = Math.abs(impDays(t.date, e.date)), maxDay = e._plan ? 7 : 3;
+  if (dd > maxDay) return null;
+  const diff = Math.abs(t.amount - e.amount), tol = Math.max(1000, Math.round(Math.max(t.amount, e.amount) * 0.1));
+  if (diff > tol) return null;
+  return dd * 100000 + diff;
+}
+function impNameSim(a, b) {
+  a = habitNorm(a); b = habitNorm(b);
+  if (!a || !b) return false;
+  for (let k = 0; k + 2 <= a.length; k++) { if (b.indexOf(a.substr(k, 2)) >= 0) return true; }
+  return false;
+}
+let _impPending = null;
 function doImport(txs) {
   const data = loadData();
-  const existingIds = new Set(data.transactions.map(t => t.memo + t.date + t.amount));
-  let added = 0;
+  const seen = impSeen();
+  const exact = new Set(data.transactions.map(t => t.memo + t.date + t.amount));
+  const fresh = [];
+  let dupSkip = 0;
   txs.forEach(t => {
-    const key = t.memo + t.date + t.amount;
-    if (!existingIds.has(key)) { importPay(t); data.transactions.push(t); existingIds.add(key); added++; }
+    const key = t.memo + t.date + t.amount, sk = t.date + '|' + t.amount + '|' + t.memo;
+    if (exact.has(key) || seen.has(sk)) { dupSkip++; return; }
+    exact.add(key); fresh.push(t);
   });
+  const used = new Set(), pairs = [], plain = [];
+  fresh.forEach(t => {
+    let best = null;
+    data.transactions.forEach(e => {
+      if (used.has(e.id)) return;
+      const sc = impScore(t, e);
+      if (sc != null && (!best || sc < best.sc)) best = { e, sc };
+    });
+    if (best) { used.add(best.e.id); pairs.push({ t, e: best.e, choice: 'fix' }); } else plain.push(t);
+  });
+  _impPending = { txs, plain, pairs, dupSkip };
+  if (!pairs.length) { impFinish(); return; }
+  impOpenAsk();
+}
+function impOpenAsk() {
+  const P = _impPending; if (!P) return;
+  const old = document.getElementById('impAskModal'); if (old) old.remove();
+  const bg = document.createElement('div'); bg.className = 'ia-modal-bg'; bg.id = 'impAskModal'; bg.style.zIndex = 1100;
+  const rows = P.pairs.map((x, i) => {
+    const same = x.t.amount === x.e.amount && x.t.date === x.e.date;
+    return '<div class="imp-pair" data-i="' + i + '">'
+      + '<div><span class="imp-l">📥 엑셀</span> <b>' + iaEsc(x.t.memo || x.t.category) + '</b> · ' + x.t.date.slice(5) + ' · <b>' + formatKRW(x.t.amount) + '</b></div>'
+      + '<div><span class="imp-l">📒 이미 있는 내역</span> <b>' + iaEsc(x.e.memo || x.e.category) + '</b> · ' + x.e.date.slice(5) + ' · <b>' + formatKRW(x.e.amount) + '</b>' + (x.e._plan ? ' <span class="plan-tag">⏳ 확인 전</span>' : '') + (impNameSim(x.t.memo, x.e.memo) || same ? ' <small style="color:var(--accent)">이름·금액이 비슷해요</small>' : '') + '</div>'
+      + '<div class="imp-seg">'
+      + '<button data-c="fix" class="on" onclick="impPick(' + i + ',\'fix\')">같은 내역 · 엑셀로 맞추기</button>'
+      + '<button data-c="keep" onclick="impPick(' + i + ',\'keep\')">같은 내역 · 내 것 유지</button>'
+      + '<button data-c="new" onclick="impPick(' + i + ',\'new\')">다른 내역 · 추가</button>'
+      + '</div></div>';
+  }).join('');
+  bg.innerHTML = '<div class="ia-modal"><div class="ia-h">🔎 같은 내역인가요? (' + P.pairs.length + '건)</div>'
+    + '<div style="font-size:12px;color:var(--text2);margin-bottom:8px">엑셀 내역과 비슷한 내역이 이미 있어요. 기본은 <b>엑셀 기준</b>(금액·날짜를 엑셀대로 맞춤)이에요. 항목·그룹과 내가 쓴 이름은 그대로 둬요.</div>'
+    + '<div>' + rows + '</div>'
+    + '<div class="ia-pf-foot"><button class="ia-pf-cancel" onclick="impCancel()">취소</button><button class="ia-pf-apply" onclick="impFinish()">이대로 가져오기</button></div></div>';
+  document.body.appendChild(bg);
+}
+function impPick(i, c) {
+  const P = _impPending; if (!P) return;
+  P.pairs[i].choice = c;
+  document.querySelectorAll('#impAskModal .imp-pair[data-i="' + i + '"] .imp-seg button').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+}
+function impCancel() { _impPending = null; const m = document.getElementById('impAskModal'); if (m) m.remove(); }
+function impFinish() {
+  const P = _impPending; if (!P) return;
+  const m = document.getElementById('impAskModal'); if (m) m.remove();
+  const data = loadData();
+  let added = 0, fixed = 0, kept = 0;
+  const seen = impSeen();
+  const mark = t => seen.add(t.date + '|' + t.amount + '|' + t.memo);
+  P.plain.forEach(t => { importPay(t); data.transactions.push(t); mark(t); added++; });
+  P.pairs.forEach(x => {
+    mark(x.t);
+    if (x.choice === 'new') { importPay(x.t); data.transactions.push(x.t); added++; return; }
+    const e = data.transactions.find(z => z.id === x.e.id);
+    if (!e) { importPay(x.t); data.transactions.push(x.t); added++; return; }
+    if (x.choice === 'fix') {   // 엑셀 우선: 금액·날짜를 엑셀대로, 확인 전 표시는 해제
+      e.amount = x.t.amount; e.date = x.t.date; delete e._plan;
+      if (!e.memo && x.t.memo) e.memo = x.t.memo;
+      fixed++;
+    } else kept++;
+  });
+  try { localStorage.setItem(IMP_SEEN_KEY, JSON.stringify([...seen].slice(-3000))); } catch (e) {}
   saveNewTx(data);
-  currentMonth = txs[0].date.slice(0, 7);
+  const first = (P.txs[0] || {}).date;
+  if (first) currentMonth = first.slice(0, 7);
+  _impPending = null;
+  try { invalidateGroupCache(); } catch (e) {}
   renderAll();
-  alert(`${added}건을 가져왔습니다! (중복 ${txs.length - added}건 제외)`);
+  alert(added + '건을 가져왔습니다!' + (fixed ? '\n엑셀 기준으로 맞춘 내역 ' + fixed + '건' : '') + (kept ? '\n내 것 유지 ' + kept + '건' : '') + (P.dupSkip ? '\n이미 가져온 같은 내역 ' + P.dupSkip + '건 제외' : ''));
 }
 
 // ===== OCR =====
