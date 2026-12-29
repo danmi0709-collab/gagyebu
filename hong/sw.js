@@ -1,6 +1,6 @@
 // 나만의 가계부 Service Worker
-const CACHE_NAME = 'gagyebu-hong-v138';  // deploy.py가 자동으로 올림
-const RELEASE_NOTES = "v138: 카카오뱅크 원본 엑셀(제목 줄이 11번째 줄)도 바로 읽어요";
+const CACHE_NAME = 'gagyebu-hong-v139';  // deploy.py가 자동으로 올림
+const RELEASE_NOTES = "v139: 카카오뱅크 엑셀 - 메모가 있으면 이름을 메모, 내용 순서로 적어요";
 
 // 설치
 self.addEventListener('install', (e) => {

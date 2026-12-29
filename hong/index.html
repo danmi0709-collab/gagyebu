@@ -2302,7 +2302,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v138'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v139'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -5221,10 +5221,10 @@ function parseKakaoExcel(e) {
         const type     = amtNum > 0 ? 'income' : 'expense';
         const amount   = Math.abs(amtNum);
         let merchant = colMerchant >= 0 ? String(row[colMerchant] || '').trim() : '';
-        if (colKind >= 0 && colBankMemo >= 0) {   // 카카오뱅크: 출금만, 메모가 있으면 메모를 이름으로
+        if (colKind >= 0 && colBankMemo >= 0) {   // 카카오뱅크: 출금만, 메모가 있으면 '메모, 내용'을 이름으로
           if (String(row[colKind] || '').trim() !== '출금' || type !== 'expense') continue;
           const bm = String(row[colBankMemo] || '').trim();
-          if (bm) merchant = bm;
+          if (bm) merchant = merchant ? bm + ', ' + merchant : bm;   // 메모가 있으면 '메모, 내용'
         }
         let cat = type === 'income' ? '기타 수입' : guessCategory(merchant);
         if (type === 'expense') { try { const g = guessBudgetItem(merchant); if (g && g.item) cat = g.item; } catch (e) {} }   // 연예산 항목으로 자동 분류
