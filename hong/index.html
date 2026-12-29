@@ -2302,7 +2302,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v137'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v138'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -5175,7 +5175,7 @@ function parseKakaoExcel(e) {
 
       let headerIdx = -1, colDate = -1, colMerchant = -1, colAmount = -1, colNote = -1, colKind = -1, colBankMemo = -1;
 
-      for (let r = 0; r < Math.min(rows.length, 10); r++) {
+      for (let r = 0; r < Math.min(rows.length, 40); r++) {   // 카카오뱅크는 제목 줄이 11번째 줄이라 넉넉히 찾아요
         const row = rows[r].map(c => String(c).trim());
         const dIdx = row.findIndex(c => DATE_KEYS.some(k => c.includes(k)));
         const aIdx = row.findIndex(c => AMOUNT_KEYS.some(k => c.includes(k)));
@@ -5194,7 +5194,7 @@ function parseKakaoExcel(e) {
       }
 
       if (headerIdx < 0) {
-        alert('카카오페이 엑셀 형식을 인식하지 못했어요.\n(날짜 / 거래처 / 금액 열이 필요해요)');
+        alert('엑셀 형식을 인식하지 못했어요.\n(날짜 / 거래처(내용) / 금액 열이 필요해요)\n카카오뱅크·카카오페이 엑셀을 지원해요.');
         e.target.value = '';
         return;
       }
@@ -5387,16 +5387,19 @@ function doImport(txs) {
     if (exact.has(key) || seen.has(sk)) { dupSkip++; return; }
     exact.add(key); fresh.push(t);
   });
-  const used = new Set(), pairs = [], plain = [];
-  fresh.forEach(t => {
-    let best = null;
-    data.transactions.forEach(e => {
-      if (used.has(e.id)) return;
-      const sc = impScore(t, e);
-      if (sc != null && (!best || sc < best.sc)) best = { e, sc };
-    });
-    if (best) { used.add(best.e.id); pairs.push({ t, e: best.e, choice: 'fix' }); } else plain.push(t);
-  });
+  // 모든 후보 짝을 만들고, 이름이 비슷하고 날짜·금액이 가까운 것부터 하나씩 짝지어요
+  const cands = [];
+  fresh.forEach((t, ti) => data.transactions.forEach(e => {
+    const sc = impScore(t, e); if (sc == null) return;
+    const sim = impNameSim(t.memo, e.memo), far = Math.abs(impDays(t.date, e.date)) > 3;
+    if (far && !sim) return;   // 날짜가 4일 이상 떨어진 예정 내역은 이름도 비슷할 때만
+    cands.push({ ti, t, e, key: sc - (sim ? 1e7 : 0) });
+  }));
+  cands.sort((a, b) => a.key - b.key);
+  const used = new Set(), usedT = new Set(), pairs = [];
+  cands.forEach(c => { if (used.has(c.e.id) || usedT.has(c.ti)) return; used.add(c.e.id); usedT.add(c.ti); pairs.push({ t: c.t, e: c.e, choice: 'fix', ti: c.ti }); });
+  pairs.sort((a, b) => a.ti - b.ti);
+  const plain = fresh.filter((t, ti) => !usedT.has(ti));
   _impPending = { txs, plain, pairs, dupSkip };
   if (!pairs.length) { impFinish(); return; }
   impOpenAsk();
