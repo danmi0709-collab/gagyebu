@@ -2302,7 +2302,7 @@ let currentType = 'income';
 const IS_SHARED = true; // 공유용에서는 true로 변환됨
 const APP_TITLE = '한해살림'; // deploy.py가 변종별로 치환 (한해살림 / 홍개인용). 비어있으면 닉네임 방식
 const ENABLE_PRECISION_OCR = true; // deploy.py가 홍개인용만 true로 치환 (정밀 OCR 사용)
-const APP_VERSION = 'v139'; // deploy.py가 자동으로 올림
+const APP_VERSION = 'v140'; // deploy.py가 자동으로 올림
 const RELEASE_HISTORY_APP = ["v74: 자금흐름 통장별 묶음 체크 + 연예산 고정지출 불러오기", "v73: 자금흐름 통장별 합계에 총 지출 합계 추가", "v72: 자금흐름 탭 추가"]; // deploy.py가 최근 3개 관리
 const NICKNAME_KEY = 'my_nickname';
 const DONATE_KAKAO = 'https://qr.kakaopay.com/Ej9IUfsMt'; // 후원(카카오페이) 링크
@@ -3082,14 +3082,61 @@ function buildExpenseOptions(type) {
   ).join('');
 }
 
+// 비슷한 가격(±10%)의 같은 이름 내역이 3일 안에 있으면 "중복인가요?" 하고 물어봐요
+function findSimilarTx(t) {
+  let best = null;
+  loadData().transactions.forEach(e => {
+    if (e.type !== t.type || e._subId) return;
+    const sc = impScore(t, e); if (sc == null) return;
+    const nameSame = (t.memo && e.memo) ? (impNameSim(t.memo, e.memo) || habitNorm(t.memo) === habitNorm(e.memo)) : (!t.memo && !e.memo && t.category === e.category);
+    if (!nameSame) return;
+    if (!best || sc < best.sc) best = { e, sc };
+  });
+  return best ? best.e : null;
+}
+function dupClearForm() {
+  document.getElementById('inputAmount').value = '';
+  document.getElementById('inputMemo').value = '';
+  fillPaySelect('inputPay', '');
+  habitReset();
+}
+function dupAskClose() { const m = document.getElementById('dupAskModal'); if (m) m.remove(); }
+function dupAskChoose(c) {
+  const D = window._dupCtx; dupAskClose(); if (!D) return; window._dupCtx = null;
+  if (c === 'new') { addTransactionNow(); return; }
+  const data = loadData(), e = data.transactions.find(x => x.id === D.e.id);
+  if (c === 'fix' && e) { e.amount = D.amount; e.date = D.date; delete e._plan; saveData(data); showToast('✅ 이미 있는 내역을 확인 처리했어요'); }
+  else showToast('같은 내역이라 새로 추가하지 않았어요');
+  dupClearForm(); renderAll();
+}
 function addTransaction() {
   const date = document.getElementById('inputDate').value;
   const amount = parseN(document.getElementById('inputAmount').value);
   const category = document.getElementById('inputCategory').value;
   const memo = document.getElementById('inputMemo').value.trim();
-
   if (!date) { alert('날짜를 선택해주세요.'); return; }
   if (!amount || amount <= 0) { alert('금액을 입력해주세요.'); return; }
+  let dup = null;
+  try { dup = findSimilarTx({ type: currentType, date, amount, memo, category }); } catch (e) { console.warn(e); }
+  if (!dup) { addTransactionNow(); return; }
+  window._dupCtx = { e: dup, amount, date };
+  dupAskClose();
+  const bg = document.createElement('div'); bg.className = 'ia-modal-bg'; bg.id = 'dupAskModal'; bg.style.zIndex = 1100;
+  bg.innerHTML = '<div class="ia-modal" style="max-width:420px"><div class="ia-h">🔎 같은 내역인가요?</div>'
+    + '<div class="imp-pair"><div><span class="imp-l">✏️ 지금 입력</span> <b>' + iaEsc(memo || category) + '</b> · ' + date.slice(5) + ' · <b>' + formatKRW(amount) + '</b></div>'
+    + '<div><span class="imp-l">📒 이미 있는 내역</span> <b>' + iaEsc(dup.memo || dup.category) + '</b> · ' + dup.date.slice(5) + ' · <b>' + formatKRW(dup.amount) + '</b>' + (dup._plan ? ' <span class="plan-tag">⏳ 확인 전</span>' : '') + '</div></div>'
+    + '<div class="imp-seg" style="flex-direction:column">'
+    + (dup._plan ? '<button class="on" onclick="dupAskChoose(\'fix\')">같은 내역 · 확인 처리 (금액·날짜를 지금 입력대로)</button>' : '<button class="on" onclick="dupAskChoose(\'skip\')">같은 내역 · 새로 추가 안 함</button>')
+    + '<button onclick="dupAskChoose(\'new\')">다른 내역 · 추가</button>'
+    + '<button onclick="dupAskClose()">취소 (입력 그대로 두기)</button></div></div>';
+  document.body.appendChild(bg);
+}
+function addTransactionNow() {
+  const date = document.getElementById('inputDate').value;
+  const amount = parseN(document.getElementById('inputAmount').value);
+  const category = document.getElementById('inputCategory').value;
+  const memo = document.getElementById('inputMemo').value.trim();
+  if (!date || !amount || amount <= 0) return;
 
   const data = loadData();
   const pay = currentType === 'income' ? '' : document.getElementById('inputPay').value;
