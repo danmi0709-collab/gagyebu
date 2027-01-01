@@ -441,6 +441,7 @@ function render() {
   const html = { home: viewHome, today: viewToday, perf: viewPerf, div: viewDiv, memo: viewMemo }[TAB](C);
   $('#app').innerHTML = html;
   if (TAB === 'home') { drawChart(C); voxMount(C); }
+  if (TAB === 'perf') pigMount();
   if (TAB === 'memo') hydratePhotos();
   const p = C.last.close;
   if (lastPrice !== null && Math.abs(p - lastPrice) > 0.001) {
@@ -479,13 +480,42 @@ function voxCard(C) {
       <div class="muted small">🌳 배당까지 연속 ${v.streak}/${v.need}일 (하루 채울 때마다 나무 한 그루) · 🪙 받은 배당 ${v.coupons}번${v.paidNow ? ' · 🌸 배당 받은 날!' : ''}</div>
     </div></div>`;
 }
-function voxHide() { VOX.state = 'fail'; const c = document.querySelector('.vox-card'); if (c) c.remove(); }
+// 🐷 실적 탭 돼지 저금통: 올해 모은 돈 ÷ (월 목표 × 12)만큼 배 속에 금화, 새로 적으면 동전이 와르르. 목표 채운 달 수만큼 바깥 금화 더미
+function pigInfo() {
+  const y = today().slice(0, 4), rows = S.savings.filter(x => String(x.month).startsWith(y));
+  const sum = rows.reduce((a, x) => a + (+x.val || 0), 0), goal = Math.max(1, (+S.savingGoal || 0) * 12);
+  return { y, sum, goal, fill: Math.min(1, sum / goal), months: rows.filter(x => +x.val >= +S.savingGoal).length };
+}
+function pigCard() {
+  if (VOX.state === 'fail') return '';
+  const p = pigInfo();
+  return `<div class="pig-card" style="margin:4px 0 10px">
+    <div id="pigBox" style="height:210px;border-radius:12px;position:relative;overflow:hidden;background:linear-gradient(#bfe3ff,#f3f9ff)"></div>
+    <div style="font-size:13px;margin-top:8px"><b class="num">${won(p.sum)}원</b> <span class="muted small">/ ${p.y}년 목표 ${won(p.goal)}원 · <b>${Math.round(p.fill * 100)}%</b> · 목표 채운 달 ${p.months}번</span></div></div>`;
+}
+function pigMount() {
+  const box = document.getElementById('pigBox'); if (!box) return;
+  if (VOX.state === 'idle') {
+    VOX.state = 'loading';
+    (window.VoxIsland ? Promise.resolve() : loadScript('voxisland.js')).then(() => VoxIsland.load())
+      .then(() => { VOX.state = 'ready'; render(); }).catch(voxHide);
+    return;
+  }
+  if (VOX.state !== 'ready') return;
+  try {
+    const p = pigInfo();
+    if (!VOX.pig) VOX.pig = VoxIsland.create('piggy');
+    VOX.pig.update({ fill: p.fill, months: p.months });
+    VOX.pig.mount(box);
+  } catch (e) { console.error(e); voxHide(); }
+}
+function voxHide() { VOX.state = 'fail'; document.querySelectorAll('.vox-card, .pig-card').forEach(c => c.remove()); }
 function voxMount(C) {
   const box = document.getElementById('voxBox'); if (!box) return;
   if (VOX.state === 'idle') {
     VOX.state = 'loading';
     (window.VoxIsland ? Promise.resolve() : loadScript('voxisland.js')).then(() => VoxIsland.load())
-      .then(() => { VOX.state = 'ready'; if (TAB === 'home') voxMount(compute()); })
+      .then(() => { VOX.state = 'ready'; render(); })
       .catch(voxHide);
     return;
   }
@@ -1039,6 +1069,7 @@ function viewPerf(C) {
     <div class="list" style="margin-top:6px">${ws.map(w => `<div class="li"><span class="muted small">${md(w.date)}</span><span class="grow num">${w.val}kg</span><button class="x" data-delw="${w.date}">×</button></div>`).join('')}</div>
   </div>
   <div class="card"><h3>🐷 저축 실적 <span class="sub">월 목표 ${won(S.savingGoal)}원</span></h3>
+    ${pigCard()}
     <div class="row2"><input id="sMonth" type="month" value="${thisMonth}" style="flex:none;width:140px"><input id="sVal" type="number" inputmode="numeric" placeholder="이번 달 저축액"><button class="btn" data-act="sAdd">기록</button></div>
     <p class="muted small" style="margin-top:6px">목표 달성하면 +2% 호재. 가계부(한해살림) 보고 월말에 한 번 적어.</p>
     <div class="list" style="margin-top:6px">${sv.map(s => `<div class="li"><span class="muted small">${s.month}</span><span class="grow num">${won(s.val)}원</span><span class="small ${+s.val >= +S.savingGoal ? 'up' : 'muted'}">${+s.val >= +S.savingGoal ? '달성' : '미달'}</span><button class="x" data-dels="${s.month}">×</button></div>`).join('')}</div>
