@@ -220,7 +220,7 @@
     }
 
     function frame(ms) {
-      if (!self.box || !canvas.isConnected) { self.raf = 0; return; }
+      if (!self.box || !canvas.isConnected || self.box.offsetParent === null) { self.raf = 0; return; }   // 안 보이는 탭이면 멈춤 (다시 mount하면 이어감)
       const still = reduced(), dt = Math.min(0.1, Math.max(0.001, (ms - (self._last || ms - 16)) / 1000)); self._last = ms;   // 실제 흐른 시간 기준 (느린 폰에서도 1초)
       const goalN = night ? 1 : 0; self.nightT += Math.sign(goalN - self.nightT) * Math.min(Math.abs(goalN - self.nightT), dt);   // 1초에 걸쳐 밤으로
       applyNight(self.nightT);
@@ -268,6 +268,7 @@
       if (!self.raf) self.raf = requestAnimationFrame(frame);
       return self;
     };
+    self.running = () => !!self.raf;
     self.update = function (st) {
       const sig = JSON.stringify(st);
       if (sig === self.sig && world) return self;
