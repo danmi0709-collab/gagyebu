@@ -9,3 +9,4 @@
 - `stock/daily.json`은 `main`에 두지 않는다. `snapshot` 가지에만 두어서 앱 배포(GitHub Pages)가 하루에 몇 번씩 다시 돌지 않게 한다.
 - 하루 요약의 `플래너` 칸(오늘·어제 PLAN/DO/독서/카테고리)은 밤 예약 작업 "하루 플래너 요약 노션 기록"(trig_01AQjJz9Uin8UxGyfBdgdJtU, 매일 23:47)이 `stock/daily.json`(snapshot 가지)을 raw.githubusercontent로 읽어 노션 "하루 플래너 기록" 페이지에 한 줄씩 쌓는다. 형식을 바꾸면 그 지시문도 맞춘다.
 - ✅ 할일 점수: 비서앱·플래너 `todos`(읽기만)에서 완료한 할일 1개당 그날 +1점(`done['todo_<id>']`). 완료일은 `doneDate`, 새벽 3시 전 완료는 전날. `S.todoPtsSince`(기능 켠 날)부터만 반영해서 그 전 주가는 안 바뀐다. 하루 목표 점수는 그대로라 할일을 하면 주가가 더 오르는 구조.
+- 🏝️ 시세 탭 블록 섬(`voxCard`/`voxMount`/`voxBuild`): three.js r128을 cdnjs에서 시세 탭을 열 때만 불러온다. 못 불러오면 카드를 숨긴다. 사람 위치 = 오늘 점수/목표, 나무 = 이번 배당 주기 연속일(다 채우면 벚꽃), 금화 = 받은 배당 수, 하늘 = 오늘 등락(하락이면 회색). 데이터는 읽기만 한다.
