@@ -457,123 +457,46 @@ function todoSectorRow(rec) {
   return `<div class="sector"><span class="em">✅</span><span class="nm">할일</span>
     <span class="bar"><i style="width:${Math.min(100, n * 20)}%"></i></span><span class="pt num">${n}개 +${n * TODO_PTS}점</span></div>`;
 }
-// 🏝️ 시세 탭 블록 섬 — 오늘 점수만큼 사람이 산을 오르고, 배당 연속일만큼 나무가 자라고, 받은 배당만큼 금화가 쌓인다
-// three.js r128 (cdnjs)을 시세 탭을 열 때만 불러온다. 못 불러오면(오프라인 등) 카드가 조용히 숨는다
-const VOX = { state: 'idle', renderer: null, scene: null, camera: null, group: null, sig: '', raf: 0, canvas: null };
+// 🏝️ 시세 탭 블록 섬 (그리기는 voxisland.js — 플래너·비서앱과 같은 파일)
+// 사람 = 오늘 점수/목표만큼 산을 한 칸씩 오름, 나무 = 이번 배당 주기 연속일(다 채우면 벚꽃·꽃잎), 금화 = 받은 배당 수, 하늘 = 오늘 등락
+// three.js는 시세 탭을 열 때만 불러온다. 못 불러오면(오프라인 등) 카드가 조용히 숨는다
+const VOX = { state: 'idle', view: null };
 function voxInfo(C) {
   const L = C.last, st = S.settings;
   const cyc = C.streak % st.divStreak, streak = C.streak > 0 && cyc === 0 ? st.divStreak : cyc;   // 배당 받은 날은 꽉 찬 벚꽃, 그다음부터 다시 1그루씩
-  return { ratio: L.off ? 0 : Math.min(1, L.ratio || 0), streak, need: st.divStreak,
-    coupons: C.coupons.length, up: L.pct >= 0, off: !!L.off, pts: L.pts, target: L.target };
+  const lastCoupon = C.coupons.length ? C.coupons[C.coupons.length - 1].date : '';
+  return { ratio: L.off ? 0 : Math.min(1, L.ratio || 0), streak, need: st.divStreak, coupons: C.coupons.length, up: L.pct >= 0, off: !!L.off,
+    pts: L.pts, target: L.target, paidNow: !!lastCoupon && lastCoupon >= addD(today(), -1) };
 }
 function voxCard(C) {
   if (VOX.state === 'fail') return '';
   const v = voxInfo(C);
   const climb = v.off ? '🏖️ 오늘은 휴장 · 산도 쉬어' : v.ratio >= 1 ? `🚩 정상 도착! 오늘 목표 ${v.pts}/${v.target}점` : `🧗 오늘 ${v.pts}/${v.target}점 · 산 ${Math.round(v.ratio * 100)}% 지점`;
   return `<div class="card vox-card" style="padding:0;overflow:hidden">
-    <div id="voxBox" style="height:220px;position:relative;background:linear-gradient(${v.up || v.off ? '#bfe3ff,#f3f9ff' : '#c9d2dc,#eef1f4'})"></div>
+    <div id="voxBox" style="height:230px;position:relative;background:linear-gradient(#bfe3ff,#f3f9ff)"></div>
     <div style="padding:10px 14px 12px;font-size:13px;line-height:1.6">
       <div style="font-weight:700">${climb}</div>
-      <div class="muted small">🌳 배당까지 연속 ${v.streak}/${v.need}일 (하루 채울 때마다 나무 한 그루) · 🪙 받은 배당 ${v.coupons}번</div>
+      <div class="muted small">🌳 배당까지 연속 ${v.streak}/${v.need}일 (하루 채울 때마다 나무 한 그루) · 🪙 받은 배당 ${v.coupons}번${v.paidNow ? ' · 🌸 배당 받은 날!' : ''}</div>
     </div></div>`;
 }
+function voxHide() { VOX.state = 'fail'; const c = document.querySelector('.vox-card'); if (c) c.remove(); }
 function voxMount(C) {
   const box = document.getElementById('voxBox'); if (!box) return;
   if (VOX.state === 'idle') {
     VOX.state = 'loading';
-    loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js')
+    (window.VoxIsland ? Promise.resolve() : loadScript('voxisland.js')).then(() => VoxIsland.load())
       .then(() => { VOX.state = 'ready'; if (TAB === 'home') voxMount(compute()); })
-      .catch(() => { VOX.state = 'fail'; const c = document.querySelector('.vox-card'); if (c) c.remove(); });
+      .catch(voxHide);
     return;
   }
   if (VOX.state !== 'ready') return;
   try {
-    if (!VOX.renderer) voxInit();
-    box.appendChild(VOX.canvas);
-    const w = box.clientWidth || 340, h = box.clientHeight || 220;
-    VOX.renderer.setSize(w, h, false); VOX.canvas.style.width = '100%'; VOX.canvas.style.height = '100%';
-    VOX.camera.aspect = w / h; VOX.camera.updateProjectionMatrix();
-    const v = voxInfo(C), sig = JSON.stringify(v);
-    if (sig !== VOX.sig) { VOX.sig = sig; voxBuild(v); }
-    if (!VOX.raf) voxLoop();
-  } catch (e) { console.error(e); VOX.state = 'fail'; const c = document.querySelector('.vox-card'); if (c) c.remove(); }
-}
-function voxInit() {
-  const T = THREE;
-  VOX.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-  VOX.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  VOX.renderer.shadowMap.enabled = true; VOX.renderer.shadowMap.type = T.PCFSoftShadowMap;
-  VOX.canvas = VOX.renderer.domElement; VOX.canvas.style.display = 'block';
-  VOX.scene = new T.Scene();
-  VOX.camera = new T.PerspectiveCamera(32, 1.6, 0.1, 200);
-  VOX.camera.position.set(0, 15, 34); VOX.camera.lookAt(0, 2.2, 0);
-  VOX.scene.add(new T.HemisphereLight(0xffffff, 0x8a9a7a, 0.75));
-  const sun = new T.DirectionalLight(0xffffff, 0.75); sun.position.set(12, 24, 14); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 });
-  VOX.scene.add(sun);
-}
-function voxBuild(v) {
-  const T = THREE;
-  if (VOX.group) { VOX.scene.remove(VOX.group); VOX.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
-  const g = new T.Group(); VOX.group = g; VOX.scene.add(g);
-  const cells = new Map(), put = (x, y, z, hex) => cells.set(`${x},${y},${z}`, [x, y, z, hex]);
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const R = 9;
-  // 섬: 잔디 윗면 + 아래로 좁아지는 흙·돌
-  for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
-    const d = Math.hypot(x, z * 1.1); if (d > R + 0.3) continue;
-    put(x, 0, z, rnd() < 0.15 ? 0x7bc043 : 0x8fd14f);
-    const depth = Math.max(1, Math.round((R - d) * 0.75) + 1);
-    for (let y = 1; y <= depth; y++) put(x, -y, z, y < 3 ? (rnd() < 0.2 ? 0x8b5a2b : 0x9c6b3c) : (rnd() < 0.3 ? 0x8a8f96 : 0x9aa0a6));
-  }
-  // 산 (뒤쪽)
-  const MX = -1, MZ = -3, MH = 8;
-  for (let y = 1; y <= MH; y++) { const r = (MH - y + 1) * 0.72;
-    for (let x = Math.floor(MX - r); x <= Math.ceil(MX + r); x++) for (let z = Math.floor(MZ - r); z <= Math.ceil(MZ + r); z++) {
-      if (Math.hypot(x - MX, z - MZ) > r) continue;
-      put(x, y, z, y >= MH - 2 ? 0xffffff : y >= MH - 3 && rnd() < 0.6 ? 0xf1f4f7 : rnd() < 0.25 ? 0x7e858c : 0x949ba2);
-    } }
-  // 산길(앞쪽 나선) — 오늘 점수만큼 사람이 올라간다
-  const path = []; for (let i = 0; i <= 14; i++) { const t = i / 14, y = Math.round(t * (MH - 1)) + 1, r = (MH - y + 1) * 0.72 + 0.2, a = 0.9 + t * 3.6;
-    path.push([Math.round(MX + Math.cos(a) * r), y, Math.round(MZ + Math.sin(a) * r)]); }
-  path.forEach(([x, y, z]) => put(x, y - 1, z, 0xc9a66b));
-  const climber = v.off ? null : path[Math.round(v.ratio * (path.length - 1))];
-  if (climber) { const [x, y, z] = climber; put(x, y, z, 0x3b5bdb); put(x, y + 1, z, 0xffd8b1); }
-  if (v.ratio >= 1) { for (let y = MH + 1; y <= MH + 3; y++) put(MX, y, MZ, 0x6b4b2a); put(MX + 1, MH + 3, MZ, 0xf03e3e); put(MX + 2, MH + 3, MZ, 0xf03e3e); put(MX + 1, MH + 2, MZ, 0xf03e3e); }
-  // 연못
-  for (let x = 5; x <= 7; x++) for (let z = 0; z <= 2; z++) put(x, 0, z, 0x4dabf7);
-  [[4,0],[4,1],[4,2],[8,0],[8,1],[8,2],[5,-1],[6,-1],[7,-1],[5,3],[6,3],[7,3]].forEach(([x, z]) => put(x, 1, z, 0xadb5bd));
-  // 나무: 배당까지 연속일만큼 (연속을 다 채우면 벚꽃)
-  const spots = [[-6,4],[-4,6],[-7,1],[-2,7],[5,6],[-5,-1],[7,-4],[4,-6],[-7,-4],[8,4]];
-  const blossom = v.streak >= v.need;
-  spots.slice(0, v.streak).forEach(([x, z]) => {
-    put(x, 1, z, 0x8b5a2b); put(x, 2, z, 0x8b5a2b);
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { put(x + dx, 3, z + dz, blossom ? (rnd() < 0.5 ? 0xffc9de : 0xffa8c5) : (rnd() < 0.4 ? 0x2f9e44 : 0x37b24d)); }
-    put(x, 4, z, blossom ? 0xffdeeb : 0x40c057);
-  });
-  // 빈 나무 자리엔 작은 꽃
-  spots.slice(v.streak).forEach(([x, z], i) => put(x, 1, z, [0xffd43b, 0xff8787, 0xda77f2][i % 3]));
-  // 금화 더미: 받은 배당 수만큼
-  const coins = Math.min(v.coupons, 24); let n = 0;
-  for (let y = 1; n < coins; y++) for (let x = 2; x <= 4 - Math.floor((y - 1) / 2) && n < coins; x++) for (let z = -1; z <= 1 - Math.floor((y - 1) / 2) && n < coins; z++) { put(x - 1, y, z + 4, n % 3 ? 0xfcc419 : 0xf59f00); n++; }
-  // 구름
-  const clouds = [[-13, 9, -6], [12, 11, -8], [-4, 12, -12]];
-  clouds.forEach(([cx, cy, cz]) => { for (let i = 0; i < 7; i++) put(cx + (i % 4) - 1, cy + (i > 3 ? 1 : 0), cz + (i % 2), 0xffffff); });
-  const list = [...cells.values()];
-  const mesh = new T.InstancedMesh(new T.BoxGeometry(0.98, 0.98, 0.98), new T.MeshLambertMaterial(), list.length);
-  const m = new T.Matrix4(), col = new T.Color();
-  list.forEach(([x, y, z, hex], i) => { m.setPosition(x, y, z); mesh.setMatrixAt(i, m); col.setHex(hex); col.offsetHSL(0, 0, (rnd() - 0.5) * 0.04); mesh.setColorAt(i, col); });
-  mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
-}
-function voxLoop() {
-  const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const tick = t => {
-    if (!VOX.canvas || !VOX.canvas.isConnected || TAB !== 'home') { VOX.raf = 0; return; }
-    if (VOX.group) VOX.group.rotation.y = still ? 0.35 : Math.sin(t / 9000) * 0.6;
-    VOX.renderer.render(VOX.scene, VOX.camera);
-    VOX.raf = requestAnimationFrame(tick);
-  };
-  VOX.raf = requestAnimationFrame(tick);
+    const v = voxInfo(C);
+    if (!VOX.view) VOX.view = VoxIsland.create('island');
+    VOX.view.update({ mountain: true, climb: v.off ? null : v.ratio, flag: !v.off && v.ratio >= 1, trees: v.streak, blossom: v.streak >= v.need,
+      coins: v.coupons, sky: v.up || v.off ? 'day' : 'gray', petals: v.paidNow || v.streak >= v.need });
+    VOX.view.mount(box);
+  } catch (e) { console.error(e); voxHide(); }
 }
 function viewHome(C) {
   const L = C.last, chg = L.close - L.open, st = S.settings;
